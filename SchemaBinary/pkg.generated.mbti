@@ -1,0 +1,130 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/devtools/SchemaBinary"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn schema_binary_decode_evolution(Bytes) -> Result[SchemaBinaryValue, String]
+
+pub fn schema_binary_decode_layout(SchemaBinaryLayout, Bytes) -> Result[SchemaBinaryValue, String]
+
+pub fn schema_binary_decode_layout_fp(SchemaBinaryLayout, Bytes) -> Result[SchemaBinaryValue, String]
+
+pub let schema_binary_default_max_frame : Int32
+
+pub fn schema_binary_encode_evolution(SchemaBinaryValue) -> Bytes
+
+pub fn schema_binary_encode_layout(SchemaBinaryLayout, SchemaBinaryValue) -> Result[Bytes, String]
+
+pub fn schema_binary_encode_layout_fp(SchemaBinaryLayout, SchemaBinaryValue) -> Result[Bytes, String]
+
+pub fn schema_binary_encode_value_mode(Array[Byte], SchemaBinaryLayout, SchemaBinaryValue, Bool) -> Result[Unit, String]
+
+pub let schema_binary_envelope : Byte
+
+pub let schema_binary_envelope_fp : Byte
+
+pub fn schema_binary_field_id_from_name(String) -> UInt32
+
+pub fn schema_binary_layout_fingerprint(SchemaBinaryLayout) -> Bytes
+
+pub fn schema_binary_rec_get(Array[(UInt32, SchemaBinaryValue)], UInt32) -> SchemaBinaryValue?
+
+pub fn schema_binary_sentinel_set_hash(Array[SchemaBinarySentinel]) -> UInt32
+
+pub fn schema_binary_sentinel_tag_str(String, String) -> UInt32
+
+pub fn schema_binary_tagged_variant(Array[SchemaBinarySentinel], Array[SchemaBinaryField]) -> SchemaBinaryTaggedVariant
+
+pub fn schema_binary_tagged_variant_str(String, String, Array[SchemaBinaryField]) -> SchemaBinaryTaggedVariant
+
+pub fn transport_bytes_concat(Bytes, Bytes) -> Bytes
+
+pub fn transport_bytes_eq(Bytes, Bytes) -> Bool
+
+pub fn transport_bytes_slice(Bytes, Int32, Int32) -> Bytes
+
+pub fn transport_hex(Bytes) -> String
+
+// Errors
+
+// Types and methods
+#derive(@debug.Debug)
+pub(all) enum SchemaBinaryCauseReason {
+  Fail(SchemaBinaryValue)
+  Die(SchemaBinaryValue)
+  Interrupt
+  InterruptFiber(Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SchemaBinaryField {
+  id : UInt32
+  optional : Bool
+  layout : SchemaBinaryLayout
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SchemaBinaryLayout {
+  Null
+  Undefined
+  Bool
+  Str
+  Int
+  Bytes
+  Number
+  LiteralTrue
+  Array(SchemaBinaryLayout)
+  Tuple(Array[SchemaBinaryLayout])
+  Struct(Array[SchemaBinaryField])
+  Union(Array[SchemaBinaryLayout])
+  TaggedUnion(Array[SchemaBinaryTaggedVariant])
+  Never
+  Json
+  Exit(SchemaBinaryLayout, SchemaBinaryLayout, SchemaBinaryLayout)
+  Literal(SchemaBinaryLayout, Array[SchemaBinarySentinelLit])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SchemaBinarySentinel {
+  key : String
+  literal : SchemaBinarySentinelLit
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SchemaBinarySentinelLit {
+  Str(String)
+  Int(Int32)
+  Bool(Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SchemaBinaryTaggedVariant {
+  tag : UInt32
+  sentinels : Array[SchemaBinarySentinel]
+  fields : Array[SchemaBinaryField]
+}
+
+#derive(@debug.Debug)
+pub(all) enum SchemaBinaryValue {
+  Null
+  Undefined
+  Bool(Bool)
+  Str(String)
+  Int(Int32)
+  Bytes(Bytes)
+  Num(Double)
+  Arr(Array[SchemaBinaryValue])
+  Rec(Array[(UInt32, SchemaBinaryValue)])
+  Variant(Int32, SchemaBinaryValue)
+  Tagged(UInt32, Array[(UInt32, SchemaBinaryValue)])
+  Json(String)
+  ExitOk(SchemaBinaryValue)
+  ExitErr(Array[SchemaBinaryCauseReason])
+}
+
+// Type aliases
+
+// Traits

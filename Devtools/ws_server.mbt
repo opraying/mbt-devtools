@@ -1,0 +1,564 @@
+///|
+/// Real loopback TCP + RFC 6455 WebSocket server/client for `UiHostDevtools`.
+/// Runs end-to-end SchemaBinary DevTools RPC (`devtools.hub` / `devtools.app`)
+/// without requiring any JS host or Rust daemon.
+
+///|
+fn ws_rotl32(v : UInt32, bits : Int32) -> UInt32 {
+  (v << bits) | (v >> (32 - bits))
+}
+
+///|
+fn ws_read_be32(b : Bytes, off : Int32) -> UInt32 {
+  let b0 = b[off].to_uint() << 24
+  let b1 = b[off + 1].to_uint() << 16
+  let b2 = b[off + 2].to_uint() << 8
+  let b3 = b[off + 3].to_uint()
+  b0 | b1 | b2 | b3
+}
+
+///|
+fn ws_read_arr_be32(b : Array[Byte], off : Int32) -> UInt32 {
+  let b0 = b[off].to_uint() << 24
+  let b1 = b[off + 1].to_uint() << 16
+  let b2 = b[off + 2].to_uint() << 8
+  let b3 = b[off + 3].to_uint()
+  b0 | b1 | b2 | b3
+}
+
+///|
+fn ws_sha1_compress(state : Array[UInt32], w : Array[UInt32]) -> Unit {
+  for i in 16..<80 {
+    w[i] = ws_rotl32(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1)
+  }
+  let mut a = state[0]
+  let mut b = state[1]
+  let mut c = state[2]
+  let mut d = state[3]
+  let mut e = state[4]
+  for i in 0..<80 {
+    let (f, k) = if i < 20 {
+      ((b & c) ^ ((b ^ 0xffffffffU) & d), 0x5a827999U)
+    } else if i < 40 {
+      (b ^ c ^ d, 0x6ed9eba1U)
+    } else if i < 60 {
+      ((b & c) | (b & d) | (c & d), 0x8f1bbcdcU)
+    } else {
+      (b ^ c ^ d, 0xca62c1d6U)
+    }
+    let temp = ws_rotl32(a, 5) + f + e + k + w[i]
+    e = d
+    d = c
+    c = ws_rotl32(b, 30)
+    b = a
+    a = temp
+  }
+  state[0] = state[0] + a
+  state[1] = state[1] + b
+  state[2] = state[2] + c
+  state[3] = state[3] + d
+  state[4] = state[4] + e
+}
+
+///|
+/// RFC 3174 SHA-1 digest used for RFC 6455 `Sec-WebSocket-Accept`.
+pub fn ws_sha1(data : Bytes) -> Result[Bytes, String] {
+  let state : Array[UInt32] = [
+    0x67452301U, 0xefcdab89U, 0x98badcfeU, 0x10325476U, 0xc3d2e1f0U,
+  ]
+  let len = data.length()
+  let w : Array[UInt32] = Array::make(80, 0U)
+  let mut off = 0
+  while off + 64 <= len {
+    for i in 0..<16 {
+      w[i] = ws_read_be32(data, off + i * 4)
+    }
+    ws_sha1_compress(state, w)
+    off = off + 64
+  }
+  let rem = len - off
+  let blocks = if rem >= 56 { 2 } else { 1 }
+  let tail : Array[Byte] = Array::make(blocks * 64, b'\x00')
+  for i in 0..<rem {
+    tail[i] = data[off + i]
+  }
+  tail[rem] = b'\x80'
+  let bit_len = len.to_uint64() * 8UL
+  let len_off = blocks * 64 - 8
+  for i in 0..<8 {
+    let shift = 56 - i * 8
+    tail[len_off + i] = ((bit_len >> shift) & 0xffUL).to_int().to_byte()
+  }
+  for blk in 0..<blocks {
+    for i in 0..<16 {
+      w[i] = ws_read_arr_be32(tail, blk * 64 + i * 4)
+    }
+    ws_sha1_compress(state, w)
+  }
+  let out : Array[Byte] = Array::make(20, b'\x00')
+  for i in 0..<5 {
+    let word = state[i]
+    out[i * 4] = ((word >> 24) & 0xffU).reinterpret_as_int().to_byte()
+    out[i * 4 + 1] = ((word >> 16) & 0xffU).reinterpret_as_int().to_byte()
+    out[i * 4 + 2] = ((word >> 8) & 0xffU).reinterpret_as_int().to_byte()
+    out[i * 4 + 3] = (word & 0xffU).reinterpret_as_int().to_byte()
+  }
+  Ok(Bytes::from_array(out[:]))
+}
+
+///|
+priv struct OutboundWriteQueue {
+  frames : Array[Bytes]
+  mut head_off : Int32
+}
+
+///|
+fn OutboundWriteQueue::new() -> OutboundWriteQueue {
+  { frames: [], head_off: 0, }
+}
+
+///|
+fn OutboundWriteQueue::push(self : OutboundWriteQueue, frame : Bytes) -> Unit {
+  if frame.length() > 0 {
+    self.frames.push(frame)
+  }
+}
+
+///|
+fn OutboundWriteQueue::pending_bytes(self : OutboundWriteQueue) -> Int32 {
+  let mut total = 0
+  let mut i = 0
+  while i < self.frames.length() {
+    let len = self.frames[i].length()
+    let used = if i == 0 { self.head_off } else { 0 }
+    if len > used {
+      total = total + (len - used)
+    }
+    i = i + 1
+  }
+  total
+}
+
+///|
+fn OutboundWriteQueue::drain(
+  self : OutboundWriteQueue,
+  conn : @rpc.TransportConn,
+) -> Result[Int32, String] {
+  let mut completed = 0
+  let mut steps = 0
+  while self.frames.length() > 0 && steps < 128 {
+    steps = steps + 1
+    let head = self.frames[0]
+    let rem = head.length() - self.head_off
+    if rem <= 0 {
+      ignore(self.frames.remove(0))
+      self.head_off = 0
+      completed = completed + 1
+      continue
+    }
+    let slice_len = if rem > 65536 { 65536 } else { rem }
+    let chunk = @rpc.transport_bytes_slice(
+      head,
+      self.head_off,
+      self.head_off + slice_len,
+    )
+    match @rpc.ws_conn_byte_write_step(conn, chunk) {
+      Ok(Some(n)) => {
+        if n <= 0 {
+          break
+        }
+        self.head_off = self.head_off + n
+        if self.head_off >= head.length() {
+          ignore(self.frames.remove(0))
+          self.head_off = 0
+          completed = completed + 1
+        }
+      }
+      Ok(None) => break
+      Err(e) => return Err(e)
+    }
+  }
+  Ok(completed)
+}
+
+///|
+struct WsDevtoolsPeer {
+  mut handshake : @rpc.WsServerHandshake?
+  mut conn : @rpc.TransportConn?
+  parser : @rpc.FrameParser
+  outbound : OutboundWriteQueue
+  mut path : String
+  mut closed : Bool
+}
+
+///|
+/// Non-blocking loopback TCP + RFC 6455 WebSocket DevTools server wrapping a
+/// `UiHostDevtools[Node]` agent. Accepts `/registry` & `/devtools` clients and
+/// dispatches SchemaBinary wire frames through `agent.hub()`.
+pub struct WsDevtoolsServer[Node] {
+  agent : UiHostDevtools[Node]
+  listener : @rpc.TcpListener
+  mut peers : Array[WsDevtoolsPeer]
+}
+
+///|
+pub fn[Node] WsDevtoolsServer::bind(
+  agent : UiHostDevtools[Node],
+  host~ : String = "127.0.0.1",
+  port~ : Int32 = 9466,
+) -> Result[WsDevtoolsServer[Node], String] {
+  let listener = match @rpc.TcpListener::bind(host, port) {
+    Err(e) => return Err(e)
+    Ok(l) => l
+  }
+  Ok({ agent, listener, peers: [], })
+}
+
+///|
+pub fn[Node] WsDevtoolsServer::local_port(
+  self : WsDevtoolsServer[Node],
+) -> Int32 {
+  self.listener.local_port()
+}
+
+///|
+pub fn[Node] WsDevtoolsServer::client_count(
+  self : WsDevtoolsServer[Node],
+) -> Int32 {
+  self.peers.length()
+}
+
+///|
+pub fn[Node] WsDevtoolsServer::agent(
+  self : WsDevtoolsServer[Node],
+) -> UiHostDevtools[Node] {
+  self.agent
+}
+
+///|
+pub fn[Node] WsDevtoolsServer::peer_paths(
+  self : WsDevtoolsServer[Node],
+) -> Array[String] {
+  self.peers.map(fn(p) { p.path })
+}
+
+///|
+pub fn[Node] WsDevtoolsServer::pending_outbound_bytes(
+  self : WsDevtoolsServer[Node],
+) -> Int32 {
+  let mut total = 0
+  for p in self.peers {
+    total = total + p.outbound.pending_bytes()
+  }
+  total
+}
+
+///|
+/// Accept pending TCP connections, advance non-blocking RFC 6455 upgrades, and
+/// dispatch inbound SchemaBinary RPC wire frames via `agent.hub()`.
+/// Returns total RPC request/control frames processed on this poll.
+pub fn[Node] WsDevtoolsServer::poll(self : WsDevtoolsServer[Node]) -> Int32 {
+  if !self.listener.is_open() {
+    return 0
+  }
+  let mut accepts = 0
+  while accepts < 32 {
+    accepts = accepts + 1
+    match self.listener.accept() {
+      Ok(Some(stream)) =>
+        match @rpc.WsServerHandshake::new(stream, stream.peer(), ws_sha1) {
+          Ok(hs) =>
+            self.peers.push({
+              handshake: Some(hs),
+              conn: None,
+              parser: @rpc.FrameParser::default(),
+              outbound: OutboundWriteQueue::new(),
+              path: "/",
+              closed: false,
+            })
+          Err(_) => stream.close()
+        }
+      Ok(None) | Err(_) => break
+    }
+  }
+  let mut processed = 0
+  let mut i = 0
+  while i < self.peers.length() {
+    let p = self.peers[i]
+    if !p.closed && p.conn is None {
+      match p.handshake {
+        Some(hs) =>
+          match hs.poll() {
+            Ok(Some((c, upg))) => {
+              p.conn = Some(c)
+              p.path = upg.path
+              p.handshake = None
+            }
+            Ok(None) => ()
+            Err(_) => {
+              p.handshake = None
+              p.closed = true
+            }
+          }
+        None => p.closed = true
+      }
+    }
+    if !p.closed {
+      match p.conn {
+        Some(c) => {
+          match p.outbound.drain(c) {
+            Ok(_) => ()
+            Err(_) => {
+              c.abort()
+              p.closed = true
+            }
+          }
+          let mut reads = 0
+          while reads < 64 && !p.closed {
+            reads = reads + 1
+            match c.poll_chunk() {
+              Empty => break
+              Eof => {
+                c.close()
+                p.closed = true
+              }
+              Data(chunk) =>
+                match p.parser.feed(chunk) {
+                  Err(_) => {
+                    c.abort()
+                    p.closed = true
+                  }
+                  Ok(frames) => {
+                    let mut k = 0
+                    while k < frames.length() {
+                      let frame = frames[k]
+                      match
+                        @rpc.SchemaWireHandler::handle_wire_frame(
+                          self.agent.hub,
+                          frame,
+                        ) {
+                        Ok(replies) => {
+                          let mut ri = 0
+                          while ri < replies.length() {
+                            p.outbound.push(
+                              @rpc.ws_encode_binary_frame(c, replies[ri]),
+                            )
+                            ri = ri + 1
+                          }
+                          match p.outbound.drain(c) {
+                            Ok(_) => ()
+                            Err(_) => {
+                              c.abort()
+                              p.closed = true
+                              break
+                            }
+                          }
+                          processed = processed + 1
+                        }
+                        Err(_) => ()
+                      }
+                      k = k + 1
+                    }
+                  }
+                }
+            }
+          }
+        }
+        None => ()
+      }
+    }
+    i = i + 1
+  }
+  let kept : Array[WsDevtoolsPeer] = []
+  let mut j = 0
+  while j < self.peers.length() {
+    if !self.peers[j].closed {
+      kept.push(self.peers[j])
+    }
+    j = j + 1
+  }
+  self.peers = kept
+  processed
+}
+
+///|
+/// Close all active peer sockets, close the TCP listener, and detach the agent.
+pub fn[Node] WsDevtoolsServer::close(self : WsDevtoolsServer[Node]) -> Unit {
+  let mut i = 0
+  while i < self.peers.length() {
+    let p = self.peers[i]
+    match p.handshake {
+      Some(hs) => hs.cancel()
+      None => ()
+    }
+    match p.conn {
+      Some(c) => c.close()
+      None => ()
+    }
+    p.closed = true
+    i = i + 1
+  }
+  self.peers = []
+  self.listener.close()
+  self.agent.detach()
+}
+
+///|
+/// Non-blocking RFC 6455 WebSocket DevTools RPC client over native TCP.
+pub struct WsDevtoolsClient {
+  mut handshake : @rpc.WsClientHandshake?
+  mut conn : @rpc.TransportConn?
+  parser : @rpc.FrameParser
+  priv outbound : OutboundWriteQueue
+}
+
+///|
+pub fn WsDevtoolsClient::connect(
+  host~ : String = "127.0.0.1",
+  port~ : Int32 = 9466,
+  path~ : String = "/registry",
+) -> Result[WsDevtoolsClient, String] {
+  let stream = match @rpc.TcpStream::connect(host, port) {
+    Err(e) => return Err(e)
+    Ok(s) => s
+  }
+  let hs = match
+    @rpc.WsClientHandshake::new(
+      stream,
+      "\{host}:\{port}",
+      path,
+      stream.peer(),
+      ws_sha1,
+    ) {
+    Err(e) => return Err(e)
+    Ok(h) => h
+  }
+  Ok({
+    handshake: Some(hs),
+    conn: None,
+    parser: @rpc.FrameParser::default(),
+    outbound: OutboundWriteQueue::new(),
+  })
+}
+
+///|
+pub fn WsDevtoolsClient::poll_connect(
+  self : WsDevtoolsClient,
+) -> Result[Bool, String] {
+  if self.conn is Some(_) {
+    return Ok(true)
+  }
+  match self.handshake {
+    None => Err("ws client closed")
+    Some(hs) =>
+      match hs.poll() {
+        Err(e) => {
+          self.handshake = None
+          Err(e)
+        }
+        Ok(None) => Ok(false)
+        Ok(Some(c)) => {
+          self.conn = Some(c)
+          self.handshake = None
+          Ok(true)
+        }
+      }
+  }
+}
+
+///|
+pub fn WsDevtoolsClient::pending_outbound_bytes(
+  self : WsDevtoolsClient,
+) -> Int32 {
+  self.outbound.pending_bytes()
+}
+
+///|
+pub fn WsDevtoolsClient::flush(self : WsDevtoolsClient) -> Result[Unit, String] {
+  match self.conn {
+    None => Err("ws client not connected")
+    Some(c) =>
+      match self.outbound.drain(c) {
+        Ok(_) => Ok(())
+        Err(e) => {
+          c.abort()
+          Err(e)
+        }
+      }
+  }
+}
+
+///|
+pub fn WsDevtoolsClient::send_wire_frame(
+  self : WsDevtoolsClient,
+  frame : Bytes,
+) -> Result[Unit, String] {
+  match self.conn {
+    None => Err("ws client not connected")
+    Some(c) => {
+      self.outbound.push(@rpc.ws_encode_binary_frame(c, frame))
+      self.flush()
+    }
+  }
+}
+
+///|
+pub fn WsDevtoolsClient::poll_wire_frames(
+  self : WsDevtoolsClient,
+) -> Result[Array[Bytes], String] {
+  let c = match self.conn {
+    None => return Err("ws client not connected")
+    Some(v) => v
+  }
+  match self.outbound.drain(c) {
+    Ok(_) => ()
+    Err(e) => {
+      c.abort()
+      return Err(e)
+    }
+  }
+  let out : Array[Bytes] = []
+  let mut reads = 0
+  while reads < 64 {
+    reads = reads + 1
+    match c.poll_chunk() {
+      Empty => break
+      Eof => {
+        if out.length() > 0 {
+          return Ok(out)
+        }
+        return Err("ws client connection closed")
+      }
+      Data(chunk) =>
+        match self.parser.feed(chunk) {
+          Err(e) => return Err("ws client frame parse: \{e}")
+          Ok(frames) => {
+            let mut k = 0
+            while k < frames.length() {
+              out.push(frames[k])
+              k = k + 1
+            }
+          }
+        }
+    }
+  }
+  Ok(out)
+}
+
+///|
+pub fn WsDevtoolsClient::close(self : WsDevtoolsClient) -> Unit {
+  match self.handshake {
+    Some(hs) => {
+      hs.cancel()
+      self.handshake = None
+    }
+    None => ()
+  }
+  match self.conn {
+    Some(c) => {
+      c.close()
+      self.conn = None
+    }
+    None => ()
+  }
+}

@@ -1,0 +1,10 @@
+// Portable live control Dials store, schema, presets, and App MCP tool registry (`native+js`).
+import {
+  "moonbitlang/core/json",
+}
+
+import {
+  "opraying/devtools/Dials" @dials,
+} for "test"
+
+supported_targets = "native+js"

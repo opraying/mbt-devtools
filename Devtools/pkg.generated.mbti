@@ -1,0 +1,1338 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/devtools/Devtools"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "opraying/devtools/Rpc",
+  "opraying/devtools/SchemaBinary",
+  "opraying/fabric/Fabric",
+  "opraying/host-value/HostValue",
+  "opraying/reactive/Reactive",
+  "opraying/ui-host/HostTesting",
+  "opraying/ui-host/UiHost",
+}
+
+// Values
+pub const APP_DEVTOOLS_FINGERPRINT : UInt64 = 0xfdd369ba9f5cb117
+
+pub const CDP_SCRIPT_CACHE_MAX_BYTES : Int32 = 33554432
+
+pub const CDP_SCRIPT_CACHE_MAX_SCRIPTS : Int32 = 64
+
+pub const CONSOLE_FINGERPRINT : UInt64 = 0x8a3f915a5f7966da
+
+pub const DBG_QUEUE_CAP : Int32 = 1024
+
+pub const DEBUGGER_FINGERPRINT : UInt64 = 0x7c11df708140c23e
+
+pub const DEVTOOLS_HUB_PORT : Int32 = 9466
+
+pub const DEVTOOLS_PROTOCOL_VERSION : Int32 = 1
+
+pub const ELEMENTS_FINGERPRINT : UInt64 = 0x3cda59057f73503d
+
+pub const NATIVE_FIRST_CDP_ID : UInt64 = 1000001
+
+pub const NATIVE_SESSION_FINGERPRINT : UInt64 = 0xc39dcd7bec31beec
+
+pub const NETWORK_FINGERPRINT : UInt64 = 0xe347f904046f791b
+
+pub const OBSERVE_FINGERPRINT : UInt64 = 0x42defe083934d5e3
+
+pub const PERFORMANCE_FINGERPRINT : UInt64 = 0x2d8a3cdd790535b3
+
+pub const REGISTRY_FINGERPRINT : UInt64 = 0x1bacd216bb76fdc2
+
+pub const RPC_MESSAGE_FINGERPRINT : UInt64 = 0x6bff128648bf1fa7
+
+pub const SCREENSHOT_FINGERPRINT : UInt64 = 0x6dc554d6ca7c5221
+
+pub const SESSION_FINGERPRINT : UInt64 = 0x03c284520de65251
+
+pub const SESSION_HEADER : String = "holt-session"
+
+pub const STATS_FINGERPRINT : UInt64 = 0x5799f0222890dadc
+
+pub const TAPES_FINGERPRINT : UInt64 = 0x0b5bb15c577d9fca
+
+pub const TARGET_HEADER : String = "holt-target"
+
+pub const TREES_FINGERPRINT : UInt64 = 0x14632c72ba21970a
+
+pub const TREE_CHUNK : Int32 = 256
+
+pub fn agent_capabilities(Bool) -> Array[String]
+
+pub fn app_devtools_eval_error() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_devtools_eval_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_devtools_group() -> DevtoolsGroupDef
+
+pub fn app_devtools_hello_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_devtools_hello_payload_capabilities() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_devtools_logs_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_devtools_logs_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_devtools_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn app_devtools_tape_replay_error() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_devtools_tape_replay_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_devtools_tape_take_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_devtools_targets_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_devtools_targets_success_targets() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_eval_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_identity() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_info() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn app_ref() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn attribute() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn bind_elements(&InspectOverlay, &NodeFrames) -> Unit
+
+pub fn bind_native_serve(NativePanels, cdp? : MemoryCdpBridge, frames? : FakeFrames, trees? : MemoryCoreTrees, dbg_target? : Int64, serve_frames? : &ServeFrameSource?, effect_ui? : (() -> Array[EffectUiNodeSnapshot])?) -> Unit
+
+pub fn breakpoint_result() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn capture_once(FakeFrames, Int64?, String, Int32) -> Result[Array[ScreenshotChunkMem], String]
+
+pub fn[Node] collect_kernel_node_boxes(@UiHost.UiHostSession[Node]) -> Array[KernelNodeBox]
+
+pub fn[Node] collect_kernel_tree_rows(@UiHost.UiHostSession[Node]) -> Array[TreeRowMem]
+
+pub fn[Node] collect_ui_host_telemetry(@UiHost.UiHostSession[Node], frame? : Int64, work_meter? : @Fabric.WorkMeter, graph? : @Reactive.Graph, causal? : @Reactive.CausalRing, audit? : @HostTesting.UiCraftAuditReport, contrast_faults? : Int32, unasked_faults? : Int32, focus_visible_faults? : Int32, sizes_steady_faults? : Int32, parity_diffs? : Int32) -> UiHostTelemetrySnapshot
+
+pub fn conditional_breakpoint_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn console_evaluate_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn console_group() -> DevtoolsGroupDef
+
+pub fn console_message() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn console_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn console_watch_messages_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn dbg_active() -> Bool
+
+pub fn dbg_append_line_to_native(Int64, String) -> Unit
+
+pub fn dbg_bind_product_target() -> Int64
+
+pub fn dbg_bus_reset() -> Unit
+
+pub fn dbg_cache_script(Int64, String, String, String) -> Bool
+
+pub fn dbg_close_target(Int64) -> Bool
+
+pub fn dbg_current_target() -> Int64
+
+pub fn dbg_enter_target(Int64) -> Int64
+
+pub fn dbg_flush_to_native(Int64) -> Unit
+
+pub fn dbg_get_script_source(Int64, String) -> String?
+
+pub fn dbg_open_target() -> Int64
+
+pub fn dbg_outbox_take() -> Array[String]
+
+pub fn dbg_poll() -> String
+
+pub fn dbg_primary_target() -> Int64
+
+pub fn dbg_push_engine_outbound(Int64, String) -> Bool
+
+pub fn dbg_push_inbound(Int64, String) -> Bool
+
+pub fn dbg_push_inbox(String) -> Unit
+
+pub fn dbg_route_target(Int64) -> Bool
+
+pub fn dbg_send(String) -> Unit
+
+pub fn dbg_succeed_target(Int64) -> Int32?
+
+pub fn dbg_sync_from_native(Int64) -> Unit
+
+pub fn dbg_take_inbound(Int64) -> String?
+
+pub fn dbg_take_outbound(Int64) -> String?
+
+pub fn dbg_target_generation(Int64) -> Int32
+
+pub fn dbg_transport_clear() -> Unit
+
+pub fn dbg_try_answer_script_source_line(Int64, String) -> String?
+
+pub fn debug_call_frame() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn debug_pause(Bool) -> Unit
+
+pub fn debug_paused() -> Bool
+
+pub fn debug_scope() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn debug_step() -> Unit
+
+pub fn debug_step_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn debugger_event() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn debugger_get_properties_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn debugger_get_properties_success_properties() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn debugger_get_script_source_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn debugger_group() -> DevtoolsGroupDef
+
+pub fn debugger_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn debugger_set_breakpoint_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn debugger_watch_debugger_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn debugger_watch_debugger_success_call_frames() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn debugger_watch_debugger_success_call_frames_item_scopes() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn dev_stat_entry() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn dev_stats_result() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn devtools_groups() -> Array[DevtoolsGroupDef]
+
+pub fn devtools_hello_layout_smoke() -> Result[String, String]
+
+pub fn devtools_hello_roundtrip_smoke() -> Result[String, String]
+
+pub fn diagnostics_query_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn diagnostics_snapshot_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn effect_ui_entries_json(Array[EffectUiEntrySnapshot], revision? : Int32, frame? : Int32) -> String
+
+pub fn effect_ui_node_attrs(EffectUiNodeSnapshot) -> Array[(String, String)]
+
+pub fn effect_ui_tree_row(EffectUiNodeSnapshot) -> TreeRowMem
+
+pub fn effect_ui_tree_snapshot_json(Array[EffectUiNodeSnapshot], revision? : Int32, frame? : Int32, offset? : Int32, limit? : Int32) -> String
+
+pub fn elements_group() -> DevtoolsGroupDef
+
+pub fn elements_highlight(Int32) -> InspectRect?
+
+pub fn elements_highlight_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn elements_hit_test_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn elements_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn elements_set_pick_mode(Bool) -> Unit
+
+pub fn elements_watch_picks_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn elements_watch_tree_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn elements_watch_tree_error() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn elements_watch_tree_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn elements_watch_tree_success_nodes() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn eval_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn eval_result() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn evaluate_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn evaluate_result() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn frame_metrics() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn get_properties_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn guest_rpc_endpoints(Bool, Int32) -> @Rpc.RpcPipes
+
+pub fn hello_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn hello_response() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn highlight_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn highlight_result() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn hit_test_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn hit_test_result() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn host_facts_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn host_facts_result() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn http_header() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn hud_sample() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn image_chunks(CapturedFrame, Int32) -> Array[ScreenshotChunkMem]
+
+pub fn install_diagnostics_on(&DiagnosticsCapHost, &Diagnostics) -> Result[Unit, String]
+
+pub fn is_sensitive_key(String) -> Bool
+
+pub fn list_apps_response() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn log_entry() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn logs_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn make_diagnostics_service(&Diagnostics) -> DiagnosticsService
+
+pub fn metric_point() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn native_dbg_target() -> Int64
+
+pub fn native_drain_dbg_outbox() -> Unit
+
+pub fn native_fid(String) -> UInt32
+
+pub fn native_frames_present() -> Unit
+
+pub fn native_groups(Bool) -> Array[String]
+
+pub let native_image_png : String
+
+pub let native_image_rgba : String
+
+pub fn native_notify_console(ConsoleMsgMem) -> Unit
+
+pub fn native_notify_debugger_event(String) -> Unit
+
+pub fn native_notify_log(String) -> Unit
+
+pub fn native_notify_network(NativeNetworkEntry) -> Unit
+
+pub fn native_notify_reveal(String) -> Unit
+
+pub fn native_notify_stats() -> Unit
+
+pub fn native_notify_tape(String) -> Unit
+
+pub fn native_session_boot_error() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn native_session_boot_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn native_session_boot_payload_viewport_logical() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn native_session_boot_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn native_session_close_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn native_session_eval_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn native_session_eval_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn native_session_eval_result() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn native_session_frame_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn native_session_group() -> DevtoolsGroupDef
+
+pub fn native_session_replay() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn native_session_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn native_session_viewport() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn native_trees_publish(String, TreeSnapshotMem, TreeSnapshotMem) -> Unit
+
+pub fn native_try_exit_hole(String, Bytes) -> Result[Bytes, String]?
+
+pub fn native_try_stream_replies(@Rpc.RpcRequestId, String, Bytes) -> Result[Array[Bytes], String]?
+
+pub fn network_entry() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn network_group() -> DevtoolsGroupDef
+
+pub fn network_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn network_watch_requests_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn network_watch_requests_success_headers() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn normalize_node_kind_tag(String) -> String
+
+pub fn observe_group() -> DevtoolsGroupDef
+
+pub fn observe_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn observe_watch_telemetry_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn observe_watch_telemetry_success_logs() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn observe_watch_telemetry_success_metrics() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn observe_watch_telemetry_success_metrics_item_buckets() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn observe_watch_telemetry_success_spans() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn observe_watch_telemetry_success_spans_item_attributes() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn pack_i16_pair(Double, Double) -> Int32
+
+pub fn paint_noop(InspectRect?) -> Unit
+
+pub fn pause_on_exceptions_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn perf_sample() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn performance_group() -> DevtoolsGroupDef
+
+pub fn performance_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn performance_watch_performance_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn pick_event() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn pick_mode_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn properties_result() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn protocol_console_clear() -> Unit
+
+pub fn protocol_console_history() -> Array[ConsoleMsgMem]
+
+pub fn protocol_console_push(String, String, source? : String) -> ConsoleMsgMem
+
+pub fn protocol_ingest_bus_line(String) -> Unit
+
+pub fn protocol_log_append(String) -> Unit
+
+pub fn protocol_log_lines() -> Array[String]
+
+pub fn protocol_reveal_path() -> String
+
+pub fn protocol_reveal_set(String) -> Unit
+
+pub fn protocol_sessions() -> Array[ProtocolSession]
+
+pub fn protocol_stats_note_frame(Int32, Int32) -> Unit
+
+pub fn protocol_stats_sample() -> ProtocolStats
+
+pub fn protocol_stats_set_entry(String, String) -> Unit
+
+pub fn protocol_stats_sync_tape(Int32, Bool) -> Unit
+
+pub fn protocol_tape() -> ProtocolTape
+
+pub fn protocol_tape_pause(Bool) -> Unit
+
+pub fn protocol_tape_step() -> Unit
+
+pub fn protocol_try_exit_hole(String, Bytes) -> Result[Bytes, String]?
+
+pub fn protocol_try_stream_replies(@Rpc.RpcRequestId, String, Bytes) -> Result[Array[Bytes], String]?
+
+pub fn[Node] publish_kernel_trees(&TreeSource, @UiHost.UiHostSession[Node], String, Int64) -> Unit
+
+pub fn publish_telemetry_to_protocol(UiHostTelemetrySnapshot, tape_len? : Int32, paused? : Bool) -> Unit
+
+pub fn reactive_causal_json(@Reactive.CausalRing) -> String
+
+pub fn reactive_read_guard_json(Array[String]) -> String
+
+pub fn reactive_stats_json(@Reactive.Graph) -> String
+
+pub fn reactive_tree_snapshot_json(@Reactive.Graph, revision? : Int32, frame? : Int32, offset? : Int32, limit? : Int32) -> String
+
+pub fn rect() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn redact_json_text(String) -> String
+
+pub fn redact_json_value(String, @json.Json) -> @json.Json
+
+pub fn redact_sensitive_pairs(Array[(String, String)]) -> Array[(String, String)]
+
+pub fn redact_sensitive_value(String, @Reactive.Redacted[String]) -> String
+
+pub fn register_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn registration() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn registry_app_eval_error() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn registry_app_eval_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn registry_app_targets_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn registry_group() -> DevtoolsGroupDef
+
+pub fn registry_list_apps_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn registry_list_apps_success_apps() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn registry_register_error() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn registry_register_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn registry_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn registry_watch_apps_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn registry_watch_reveal_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn remote_property() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn remove_breakpoint_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn[Node] resolve_kernel_frame(@UiHost.UiHostSession[Node], Int32) -> InspectRect?
+
+pub fn reveal_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn rpc_devtools_native_smoke() -> Result[String, String]
+
+pub fn rpc_devtools_product_smoke() -> Result[String, String]
+
+pub let rpc_devtools_protocol_version : Int32
+
+pub fn rpc_devtools_trees_smoke() -> Result[String, String]
+
+pub let rpc_hub_endpoint : String
+
+pub let rpc_panel_endpoint : String
+
+pub let rpc_session_header : String
+
+pub fn rpc_smoke_probe(Result[String, String], &@Rpc.RpcConnections) -> Result[String, String]
+
+pub let rpc_target_header : String
+
+pub fn schema_stream_begin(@Rpc.RpcRequestId, String, first_chunk? : Bytes?, live? : Bool) -> Result[Array[Bytes], String]
+
+pub fn schema_stream_clear() -> Unit
+
+pub fn schema_stream_encode_items_chunk(@Rpc.RpcRequestId, @SchemaBinary.SchemaBinaryLayout, Array[@SchemaBinary.SchemaBinaryValue]) -> Result[Bytes, String]
+
+pub fn schema_stream_end_live(String) -> Unit
+
+pub fn schema_stream_handle_ack(@Rpc.RpcRequestId) -> Result[Array[Bytes], String]
+
+pub fn schema_stream_interrupt(@Rpc.RpcRequestId) -> Result[Array[Bytes], String]
+
+pub fn schema_stream_live_ids(String) -> Array[@Rpc.RpcRequestId]
+
+pub fn schema_stream_push_chunk(@Rpc.RpcRequestId, Bytes) -> Result[Array[Bytes], String]
+
+pub fn schema_stream_set_supports_ack(Bool) -> Unit
+
+pub fn screenshot_capture_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn screenshot_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn screenshot_group() -> DevtoolsGroupDef
+
+pub fn screenshot_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn screenshot_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn script_info() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn script_source_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn script_source_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_group() -> DevtoolsGroupDef
+
+pub fn session_hello_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_launch_error() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_launch_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_launch_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_list() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_log_line() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_log_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_quit_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_record() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_ref() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn session_service_info() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_watch_log_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_watch_sessions_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_watch_sessions_success_sessions() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn session_watch_sessions_success_sessions_item_pids() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn set_dbg_active(Bool) -> Unit
+
+pub fn should_run_guest_turn() -> Bool
+
+pub fn source_location() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn stats_dev_stats_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn stats_dev_stats_success_entries() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn stats_group() -> DevtoolsGroupDef
+
+pub fn stats_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn stats_sample() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn stats_watch_stats_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn[Node] sync_kernel_tree_attrs(MemoryCoreTrees, @UiHost.UiHostSession[Node], String) -> Unit
+
+pub fn tape_event() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tape_fixture_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tape_fixture_put_result() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tape_fixture_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tape_reload_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tape_replay_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tape_step_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tape_take_result() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tapes_group() -> DevtoolsGroupDef
+
+pub fn tapes_inject_host_facts_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tapes_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn tapes_tape_dump_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tapes_tape_fixture_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tapes_tape_fixture_put_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tapes_watch_tape_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn target_info() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn target_list() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn telemetry_batch() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn telemetry_log() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn telemetry_snapshot_json(UiHostTelemetrySnapshot) -> String
+
+pub fn telemetry_snapshot_json_value(UiHostTelemetrySnapshot) -> @json.Json
+
+pub fn trace_span() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tree_attr() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tree_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tree_field() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tree_kind_info() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tree_kind_list() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tree_node_row() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tree_row() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn tree_snapshot_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn trees_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn trees_chunk_rows(String, Int64, Int64, Array[TreeRowMem], Int32) -> Array[String]
+
+pub fn trees_chunk_rows_with_attrs(String, Int64, Int64, Array[TreeRowMem], Int32, Map[Int64, Array[(String, String)]]) -> Array[String]
+
+pub fn trees_effect_ui_kind(available? : Bool) -> TreeKindInfo
+
+pub fn trees_fixed_source(Int64, Array[TreeRowMem]) -> MemoryCoreTrees
+
+pub fn trees_group() -> DevtoolsGroupDef
+
+pub fn trees_kinds_for(Bool) -> Array[TreeKindInfo]
+
+pub fn trees_list_tree_kinds_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn trees_list_tree_kinds_success_kinds() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn trees_list_tree_kinds_success_kinds_item_fields() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn trees_native_kinds(Bool) -> Array[TreeKindInfo]
+
+pub fn trees_reactive_kind(available? : Bool) -> TreeKindInfo
+
+pub fn trees_relay_render(TreesRenderGuest, String) -> Result[String, String]
+
+pub fn trees_render_kind() -> TreeKindInfo
+
+pub fn trees_rpc_defs() -> Array[DevtoolsRpcDef]
+
+pub fn trees_snapshot_or_unsupported(String, Bool) -> Result[String, String]
+
+pub fn trees_watch_trees_chunk() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn trees_watch_trees_success_nodes() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn trees_watch_trees_success_nodes_item_attrs() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn trees_watch_trees_success_nodes_item_attrs_item_value() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn try_debug_ui_op(&InspectOverlay, (Int32) -> InspectRect?, (InspectRect?) -> Unit, String, Array[@HostValue.HostArg]) -> Result[@HostValue.HostRet, String]?
+
+pub fn unbind_elements() -> Unit
+
+pub fn unbind_native_serve() -> Unit
+
+pub fn watch_history_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn watch_messages_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn watch_tree_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn watch_trees_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn ws_sha1(Bytes) -> Result[Bytes, String]
+
+// Errors
+
+// Types and methods
+pub(all) struct CapturedFrame {
+  seq : UInt64
+  width : Int32
+  height : Int32
+  scale : Double
+  format : String
+  bytes : Bytes
+}
+
+type CdpPending
+
+pub struct CdpScriptCache {
+  max_scripts : Int32
+  max_bytes : Int32
+  mut total_bytes : Int32
+  mut entries : Array[CdpScriptEntry]
+}
+pub fn CdpScriptCache::answer_get_script_source_json(Self, String, String) -> String?
+pub fn CdpScriptCache::clear(Self) -> Unit
+pub fn CdpScriptCache::contains(Self, String) -> Bool
+pub fn CdpScriptCache::get(Self, String) -> CdpScriptEntry?
+pub fn CdpScriptCache::get_by_url(Self, String) -> CdpScriptEntry?
+pub fn CdpScriptCache::get_source(Self, String) -> String?
+pub fn CdpScriptCache::len(Self) -> Int32
+pub fn CdpScriptCache::max_bytes(Self) -> Int32
+pub fn CdpScriptCache::max_scripts(Self) -> Int32
+pub fn CdpScriptCache::new(max_scripts? : Int32, max_bytes? : Int32) -> Self
+pub fn CdpScriptCache::put(Self, String, String, String) -> Bool
+pub fn CdpScriptCache::scripts(Self) -> Array[(String, String, Int32)]
+pub fn CdpScriptCache::total_bytes(Self) -> Int32
+
+pub(all) struct CdpScriptEntry {
+  script_id : String
+  url : String
+  source : String
+  byte_length : Int32
+}
+
+pub(all) struct ConsoleMsgMem {
+  seq : Int32
+  level : String
+  text : String
+  timestamp_ms : Double
+  source : String
+}
+
+pub struct DbgTargetBus {
+  // private fields
+}
+pub fn DbgTargetBus::answer_get_script_source(Self, Int64, String, String) -> String?
+pub fn DbgTargetBus::cache_script(Self, Int64, String, String, String) -> Bool
+pub fn DbgTargetBus::close_target(Self, Int64) -> Bool
+pub fn DbgTargetBus::current_target(Self) -> Int64
+pub fn DbgTargetBus::enter_target(Self, Int64) -> Int64
+pub fn DbgTargetBus::generation(Self, Int64) -> Int32
+pub fn DbgTargetBus::inbound_dropped(Self, Int64) -> Int32
+pub fn DbgTargetBus::inbound_len(Self, Int64) -> Int32
+pub fn DbgTargetBus::is_open(Self, Int64) -> Bool
+pub fn DbgTargetBus::is_routed(Self, Int64) -> Bool
+pub fn DbgTargetBus::new() -> Self
+pub fn DbgTargetBus::open_target(Self) -> Int64
+pub fn DbgTargetBus::outbound_dropped(Self, Int64) -> Int32
+pub fn DbgTargetBus::outbound_len(Self, Int64) -> Int32
+pub fn DbgTargetBus::primary_target(Self) -> Int64
+pub fn DbgTargetBus::push_engine_outbound(Self, Int64, String) -> Bool
+pub fn DbgTargetBus::push_inbound(Self, Int64, String) -> Bool
+pub fn DbgTargetBus::reset(Self) -> Unit
+pub fn DbgTargetBus::route_target(Self, Int64) -> Bool
+pub fn DbgTargetBus::script_cache(Self, Int64) -> CdpScriptCache?
+pub fn DbgTargetBus::script_source(Self, Int64, String) -> String?
+pub fn DbgTargetBus::succeed_target(Self, Int64) -> Int32?
+pub fn DbgTargetBus::take_inbound(Self, Int64) -> String?
+pub fn DbgTargetBus::take_outbound(Self, Int64) -> String?
+pub fn DbgTargetBus::try_answer_script_source_line(Self, Int64, String) -> String?
+
+type DbgTransport
+
+type DebugSession
+
+pub(all) struct DevToolsHost {
+  inspect : &InspectOverlay
+  frames : &FrameCapture
+  trees : &TreeSource
+  cdp : &CdpBus
+  panels : NativePanels
+  mut pipes : @Rpc.RpcPipes?
+}
+pub fn DevToolsHost::memory(has_frames? : Bool) -> Self
+pub fn DevToolsHost::mount_rpc(Self, hub? : Bool, target? : Int32, dbg_target? : Int64, serve_frames? : &ServeFrameSource?) -> @Rpc.RpcPipes
+pub fn DevToolsHost::with_inspect(&InspectOverlay, has_frames? : Bool) -> Self
+
+pub(all) struct DevtoolsAppInfo {
+  app_id : String
+  app_name : String
+  platform : String
+  contract_fingerprint : String
+  session_id : String
+  capabilities : Array[String]
+}
+
+pub(all) struct DevtoolsForward {
+  mut targets : Map[String, String]
+}
+pub fn DevtoolsForward::attach(Self, String, String) -> Unit
+pub fn DevtoolsForward::eval(Self, String, String) -> Result[String, String]
+pub fn DevtoolsForward::new() -> Self
+
+#derive(@debug.Debug)
+pub struct DevtoolsGroupDef {
+  name : String
+  fingerprint : UInt64
+  rpcs : Array[DevtoolsRpcDef]
+}
+
+pub(all) struct DevtoolsHub {
+  mut apps : Array[DevtoolsAppInfo]
+  mut next_session : Int32
+  mut hello_peer : String
+  mut diagnostics : &Diagnostics?
+  mut extended_handler : ((String, Bytes) -> Result[Bytes, String]?)?
+}
+pub fn DevtoolsHub::new() -> Self
+pub fn DevtoolsHub::register_app(Self, String, String, String, String, Array[String]) -> String
+pub fn DevtoolsHub::set_diagnostics(Self, &Diagnostics?) -> Unit
+pub fn DevtoolsHub::set_extended_handler(Self, ((String, Bytes) -> Result[Bytes, String]?)?) -> Unit
+pub impl @Rpc.SchemaWireHandler for DevtoolsHub
+
+#derive(@debug.Debug)
+pub struct DevtoolsRpcDef {
+  tag : String
+  stream : Bool
+  payload : @SchemaBinary.SchemaBinaryLayout
+  success : @SchemaBinary.SchemaBinaryLayout
+  error : @SchemaBinary.SchemaBinaryLayout
+  chunk : @SchemaBinary.SchemaBinaryLayout?
+  exit : @SchemaBinary.SchemaBinaryLayout
+  payload_fingerprint : UInt64
+  exit_fingerprint : UInt64
+}
+
+pub(all) enum DiagnosticQuery {
+  HostJournal
+  RuntimeConfiguration
+  ExportMetrics
+}
+
+pub(all) struct DiagnosticsService {
+  name : String
+  ops : Array[String]
+  dispatch : (String, Array[@HostValue.HostArg]) -> Result[@HostValue.HostRet, String]
+  stop : () -> Result[Unit, String]
+}
+
+pub(all) struct EffectUiEntrySnapshot {
+  seq : Int32
+  path : String
+  kind : String
+  detail : String
+  model_json : String
+}
+
+pub(all) struct EffectUiNodeSnapshot {
+  id : Int32
+  parent_id : Int32
+  depth : Int32
+  path : String
+  component : String
+  model_json : String
+  last_msg : String
+  seq : Int32
+  commands : Int32
+  subscriptions : Int32
+}
+
+type ElementsBind
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExtendedCraftAudit {
+  light : @HostTesting.UiCraftAuditReport
+  contrast_faults : Array[@HostTesting.ContrastFault]
+  unasked_faults : Array[@HostTesting.UiCraftFault]
+  focus_visible_faults : Array[@HostTesting.UiCraftFault]
+  total_faults : Int32
+}
+pub fn ExtendedCraftAudit::format_summary(Self) -> String
+
+pub(all) struct FakeFrames {
+  mut seq : UInt64
+  mut closed : Bool
+}
+pub fn FakeFrames::capture(Self, Int64?, String) -> Result[CapturedFrame, String]
+pub fn FakeFrames::close(Self) -> Unit
+pub fn FakeFrames::new() -> Self
+pub fn FakeFrames::present(Self) -> UInt64
+pub fn FakeFrames::presented_seq(Self) -> UInt64
+pub fn FakeFrames::wait_next(Self, UInt64) -> Result[UInt64?, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InspectRect {
+  x : Double
+  y : Double
+  w : Double
+  h : Double
+}
+
+pub(all) struct KernelNodeBox {
+  id : Int32
+  parent_id : Int32
+  depth : Int32
+  kind : String
+  testid : String?
+  x : Double
+  y : Double
+  w : Double
+  h : Double
+}
+
+pub(all) struct KernelNodeFrames[Node] {
+  kernel : @UiHost.UiHostSession[Node]
+}
+pub fn[Node] KernelNodeFrames::new(@UiHost.UiHostSession[Node]) -> Self[Node]
+pub impl[Node] NodeFrames for KernelNodeFrames[Node]
+
+pub(all) struct MemoryCdpBridge {
+  bus : MemoryCdpBus
+}
+pub fn MemoryCdpBridge::new() -> Self
+pub fn MemoryCdpBridge::script_source(Self, String) -> String
+pub fn MemoryCdpBridge::scripts(Self) -> Array[(String, String, Int32)]
+pub fn MemoryCdpBridge::seed_script(Self, String, String, String) -> Unit
+pub fn MemoryCdpBridge::set_auto_result(Self, String) -> Unit
+pub fn MemoryCdpBridge::take_debugger_events(Self) -> Array[String]
+pub fn MemoryCdpBridge::take_outbound(Self) -> Array[String]
+pub impl CdpBus for MemoryCdpBridge
+
+pub(all) struct MemoryCdpBus {
+  mut next_id : UInt64
+  mut outbound : Array[String]
+  mut pending : Array[CdpPending]
+  mut debugger_events : Array[String]
+  mut auto_result : String
+  mut scripts : Array[(String, String, Int32)]
+  mut sources : Map[String, String]
+}
+pub fn MemoryCdpBus::cdp(Self, Int64, String, String) -> Result[String, String]
+pub fn MemoryCdpBus::ingest_line(Self, String) -> Unit
+pub fn MemoryCdpBus::new() -> Self
+pub fn MemoryCdpBus::script_source(Self, String) -> String
+pub fn MemoryCdpBus::scripts(Self) -> Array[(String, String, Int32)]
+pub fn MemoryCdpBus::seed_script(Self, String, String, String) -> Unit
+pub fn MemoryCdpBus::set_auto_result(Self, String) -> Unit
+pub fn MemoryCdpBus::take_debugger_events(Self) -> Array[String]
+pub fn MemoryCdpBus::take_outbound(Self) -> Array[String]
+
+pub(all) struct MemoryCoreTrees {
+  mut layout : Map[String, TreeSnapshotMem]
+  mut draw : Map[String, TreeSnapshotMem]
+  mut attrs : Map[String, Map[Int64, Array[(String, String)]]]
+  mut stamp_kind : Bool
+}
+pub fn MemoryCoreTrees::clear_row_attrs(Self, String) -> Unit
+pub fn MemoryCoreTrees::new() -> Self
+pub fn MemoryCoreTrees::publish(Self, String, TreeSnapshotMem, TreeSnapshotMem) -> Unit
+pub fn MemoryCoreTrees::row_attrs(Self, String, Int64) -> Array[(String, String)]
+pub fn MemoryCoreTrees::set_row_attrs(Self, String, Int64, Array[(String, String)]) -> Unit
+pub fn MemoryCoreTrees::snapshot(Self, String, String) -> Result[TreeSnapshotMem?, String]
+
+pub(all) struct MemoryFrameCapture {
+  frames : FakeFrames
+}
+pub fn MemoryFrameCapture::new() -> Self
+pub impl FrameCapture for MemoryFrameCapture
+
+pub(all) struct MemoryInspectOverlay {
+  mut node_id : Int32
+  mut rect : InspectRect?
+  mut pick : Bool
+}
+pub fn MemoryInspectOverlay::new() -> Self
+pub impl InspectOverlay for MemoryInspectOverlay
+
+pub(all) struct MemoryNodeFrames {
+  _pad : Int32
+}
+pub fn MemoryNodeFrames::new() -> Self
+pub impl NodeFrames for MemoryNodeFrames
+
+pub(all) struct MemoryTreeSource {
+  trees : MemoryCoreTrees
+}
+pub fn MemoryTreeSource::new() -> Self
+pub impl TreeSource for MemoryTreeSource
+
+pub(all) struct NativeNetworkEntry {
+  request_id : String
+  http_method : String
+  url : String
+}
+
+pub(all) struct NativePanels {
+  has_frames : Bool
+  mut entries : Map[String, Array[NativeNetworkEntry]]
+}
+pub fn NativePanels::clear_requests(Self, String) -> Unit
+pub fn NativePanels::entries_for(Self, String) -> Array[NativeNetworkEntry]
+pub fn NativePanels::groups(Self) -> Array[String]
+pub fn NativePanels::ingest(Self, String, String) -> Unit
+pub fn NativePanels::new(Bool) -> Self
+
+type NativeServeBind
+
+type ProtocolConsole
+
+type ProtocolLog
+
+type ProtocolReveal
+
+type ProtocolSession
+
+type ProtocolState
+
+type ProtocolStats
+
+type ProtocolTape
+
+type SchemaStreamRegistry
+
+type SchemaStreamState
+
+pub(all) struct ScreenshotChunkMem {
+  seq : UInt64
+  width : Int32
+  height : Int32
+  scale : Double
+  format : String
+  offset : Int32
+  total : Int32
+  bytes : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SizesSteadySummary {
+  total_faults : Int32
+  latest_step_faults : Int32
+  jump_faults : Int32
+  velocity_spike_faults : Int32
+  reversal_faults : Int32
+  faults : Array[@HostTesting.SizesFault]
+}
+pub fn SizesSteadySummary::format_summary(Self) -> String
+
+pub(all) struct TreeKindInfo {
+  kind : String
+  label : String
+  source : String
+  available : Bool
+  reason : String?
+}
+
+pub(all) struct TreeRowMem {
+  id : Int64
+  parent_id : Int64
+  depth : Int32
+  kind : String
+  name : String?
+  box_x : Double
+  box_y : Double
+  box_w : Double
+  box_h : Double
+}
+pub fn TreeRowMem::new(Int64, Int64, Int32, String, name? : String?, box_x? : Double, box_y? : Double, box_w? : Double, box_h? : Double) -> Self
+
+pub(all) struct TreeSnapshotMem {
+  frame : Int64
+  rows : Array[TreeRowMem]
+}
+
+pub(all) struct TreesRenderGuest {
+  mut snaps : Map[String, String]
+}
+pub fn TreesRenderGuest::new() -> Self
+pub fn TreesRenderGuest::serve_render(Self, String, String) -> Unit
+
+pub(all) struct UiHostDevtools[Node] {
+  kernel : @UiHost.UiHostSession[Node]
+  overlay : MemoryInspectOverlay
+  frames : KernelNodeFrames[Node]
+  hub : DevtoolsHub
+  pipes : @Rpc.RpcPipes
+  tree_source : MemoryTreeSource
+  trees : MemoryCoreTrees
+  panels : NativePanels
+  cdp : MemoryCdpBridge
+  target : String
+  session_id : String
+  serve_frames : &ServeFrameSource?
+  graph : @Reactive.Graph?
+  causal : @Reactive.CausalRing?
+  work_meter : @Fabric.WorkMeter?
+  mut effect_ui_provider : (() -> Array[EffectUiNodeSnapshot])?
+  mut effect_ui_entries_provider : (() -> Array[EffectUiEntrySnapshot])?
+  mut effect_ui_restore : ((Int32) -> Bool)?
+  diag : UiHostDiagnostics
+  mut latest_effect_ui : Array[EffectUiNodeSnapshot]
+  mut latest_telemetry : UiHostTelemetrySnapshot
+  mut frame_seq : Int64
+  mut tape_len : Int32
+  mut recording_tape : (@HostTesting.InputTape, () -> Unit)?
+  mut last_recorded_tape : @HostTesting.InputTape?
+  sizes_audit : @HostTesting.SizesSteadyAudit
+  mut sizes_time_ms : Double
+  mut latest_sizes_step_faults : Array[@HostTesting.SizesFault]
+  mut prev_film_rgba : Bytes?
+  mut prev_film_w : Int32
+  mut prev_film_h : Int32
+}
+pub fn[Node] UiHostDevtools::capture_film_step(Self[Node], @HostTesting.FilmRecorder[Node], String, dt_ms? : Double, rgba? : Bytes, width? : Int32, height? : Int32, png_path? : String) -> @HostTesting.FilmFrameReport
+pub fn[Node] UiHostDevtools::cdp(Self[Node]) -> MemoryCdpBridge
+pub fn[Node] UiHostDevtools::check_contrast(Self[Node], min_ratio? : Double) -> Array[@HostTesting.ContrastFault]
+pub fn[Node] UiHostDevtools::check_focus_visible(Self[Node], min_visible_px? : Double) -> Array[@HostTesting.UiCraftFault]
+pub fn[Node] UiHostDevtools::check_layout_parity(Self[Node]) -> Array[@HostTesting.LayoutCacheDiff]
+pub fn[Node] UiHostDevtools::check_sizes_steady(Self[Node], t_ms? : Double, input_active? : Bool) -> SizesSteadySummary
+pub fn[Node] UiHostDevtools::check_unasked_frames(Self[Node], frames? : Int32, dt_ms? : Double) -> Array[@HostTesting.UiCraftFault]
+pub fn[Node] UiHostDevtools::detach(Self[Node]) -> Unit
+pub fn[Node] UiHostDevtools::diagnostics(Self[Node]) -> UiHostDiagnostics
+pub fn[Node] UiHostDevtools::dispatch_input_tape(Self[Node], @HostTesting.InputTape) -> Int32
+pub fn[Node] UiHostDevtools::effect_ui_entries(Self[Node]) -> Array[EffectUiEntrySnapshot]
+pub fn[Node] UiHostDevtools::effect_ui_snapshots(Self[Node]) -> Array[EffectUiNodeSnapshot]
+pub fn[Node] UiHostDevtools::frames(Self[Node]) -> KernelNodeFrames[Node]
+pub fn[Node] UiHostDevtools::handle_extended_unary(Self[Node], String, Bytes) -> Result[Bytes, String]?
+pub fn[Node] UiHostDevtools::hub(Self[Node]) -> DevtoolsHub
+pub fn[Node] UiHostDevtools::new(@UiHost.UiHostSession[Node], app_id~ : String, app_name~ : String, platform~ : String, target? : String, contract_fingerprint? : String, cdp_attached? : Bool, serve_frames? : &ServeFrameSource?, dbg_target? : Int64, graph? : @Reactive.Graph?, causal? : @Reactive.CausalRing?, work_meter? : @Fabric.WorkMeter?, effect_ui? : (() -> Array[EffectUiNodeSnapshot])?, effect_ui_entries? : (() -> Array[EffectUiEntrySnapshot])?, effect_ui_restore? : ((Int32) -> Bool)?) -> Self[Node]
+pub fn[Node] UiHostDevtools::overlay(Self[Node]) -> MemoryInspectOverlay
+pub fn[Node] UiHostDevtools::panels(Self[Node]) -> NativePanels
+pub fn[Node] UiHostDevtools::pipes(Self[Node]) -> @Rpc.RpcPipes
+pub fn[Node] UiHostDevtools::run_audit(Self[Node], highlight_first? : Bool) -> @HostTesting.UiCraftAuditReport
+pub fn[Node] UiHostDevtools::run_extended_audit(Self[Node], min_contrast_ratio? : Double, unasked_frames? : Int32, dt_ms? : Double, min_visible_px? : Double, highlight_first? : Bool) -> ExtendedCraftAudit
+pub fn[Node] UiHostDevtools::session_id(Self[Node]) -> String
+pub fn[Node] UiHostDevtools::set_effect_ui_entries_provider(Self[Node], (() -> Array[EffectUiEntrySnapshot])?) -> Unit
+pub fn[Node] UiHostDevtools::set_effect_ui_provider(Self[Node], (() -> Array[EffectUiNodeSnapshot])?) -> Unit
+pub fn[Node] UiHostDevtools::set_effect_ui_restore(Self[Node], ((Int32) -> Bool)?) -> Unit
+pub fn[Node] UiHostDevtools::set_node_attrs(Self[Node], Int32, Array[(String, String)]) -> Unit
+pub fn[Node] UiHostDevtools::sizes_steady_audit(Self[Node]) -> @HostTesting.SizesSteadyAudit
+pub fn[Node] UiHostDevtools::sizes_steady_summary(Self[Node]) -> SizesSteadySummary
+pub fn[Node] UiHostDevtools::start_recording_tape(Self[Node]) -> Unit
+pub fn[Node] UiHostDevtools::step_frame(Self[Node], dt_ms? : Double) -> UiHostTelemetrySnapshot
+pub fn[Node] UiHostDevtools::stop_recording_tape(Self[Node]) -> @HostTesting.InputTape
+pub fn[Node] UiHostDevtools::sync_frame(Self[Node], Int64) -> Unit
+pub fn[Node] UiHostDevtools::target(Self[Node]) -> String
+pub fn[Node] UiHostDevtools::telemetry(Self[Node]) -> UiHostTelemetrySnapshot
+pub fn[Node] UiHostDevtools::tree_source(Self[Node]) -> MemoryTreeSource
+pub fn[Node] UiHostDevtools::trees(Self[Node]) -> MemoryCoreTrees
+
+pub(all) struct UiHostDiagnostics {
+  app_id : String
+  app_name : String
+  platform : String
+  target : String
+  mut latest_snapshot : UiHostTelemetrySnapshot
+  mut latest_audit : @HostTesting.UiCraftAuditReport?
+  mut latest_contrast_faults : Array[@HostTesting.ContrastFault]
+  mut latest_unasked_faults : Array[@HostTesting.UiCraftFault]
+  mut latest_focus_visible_faults : Array[@HostTesting.UiCraftFault]
+  mut latest_sizes_faults : Array[@HostTesting.SizesFault]
+  mut latest_parity_diffs : Array[@HostTesting.LayoutCacheDiff]
+  mut graph : @Reactive.Graph?
+  mut causal : @Reactive.CausalRing?
+  mut untracked_violations : Array[String]
+  mut metric_entries : Array[(String, String)]
+  mut journal_entries : Array[(String, String)]
+  mut config_entries : Array[(String, String)]
+  mut active : Bool
+}
+pub fn UiHostDiagnostics::new(app_id~ : String, app_name~ : String, platform~ : String, target~ : String, UiHostTelemetrySnapshot, graph? : @Reactive.Graph?, causal? : @Reactive.CausalRing?) -> Self
+pub fn UiHostDiagnostics::record_journal_entry(Self, String, String) -> Unit
+pub fn UiHostDiagnostics::record_untracked_violation(Self, String) -> Unit
+pub fn UiHostDiagnostics::set_config_entry(Self, String, String) -> Unit
+pub fn UiHostDiagnostics::set_metric_entry(Self, String, String) -> Unit
+pub fn UiHostDiagnostics::sync_graph_violations(Self) -> Unit
+pub impl Diagnostics for UiHostDiagnostics
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UiHostTelemetrySnapshot {
+  frame : Int64
+  node_count : Int32
+  layout_pass_count : Int32
+  stale_events_rejected : Int64
+  recycle_pool_hits : Int64
+  recycle_pool_misses : Int64
+  recycle_pool_size : Int32
+  frame_style_us : Int64
+  frame_layout_us : Int64
+  frame_commit_us : Int64
+  frame_total_us : Int64
+  frame_avg_layout_us : Double
+  has_work_meter : Bool
+  work_segs : Int64
+  work_effects : Int64
+  work_layout_passes : Int64
+  work_rebuild_frames : Int64
+  work_repaint_frames : Int64
+  work_visual_only_frames : Int64
+  work_quiet_frames : Int64
+  work_list_reconciles : Int64
+  work_reentered : Int64
+  has_reactive : Bool
+  reactive_active_nodes : Int32
+  reactive_evaluations : Int64
+  reactive_cache_hits : Int64
+  reactive_dirtyings : Int64
+  reactive_cleanings : Int64
+  reactive_projection_prunes : Int64
+  reactive_disposals : Int64
+  reactive_untracked_reads : Int32
+  has_causal : Bool
+  causal_entries : Int32
+  causal_total_recorded : Int64
+  audit_faults : Int32
+  scroll_faults : Int32
+  unseen_press : Int32
+  unnamed_press : Int32
+  contrast_faults : Int32
+  unasked_faults : Int32
+  focus_visible_faults : Int32
+  sizes_steady_faults : Int32
+  parity_diffs : Int32
+}
+pub impl Show for UiHostTelemetrySnapshot
+
+pub struct WsDevtoolsClient {
+  mut handshake : @Rpc.WsClientHandshake?
+  mut conn : @Rpc.TransportConn?
+  parser : @Rpc.FrameParser
+  // private fields
+}
+pub fn WsDevtoolsClient::close(Self) -> Unit
+pub fn WsDevtoolsClient::connect(host? : String, port? : Int32, path? : String) -> Result[Self, String]
+pub fn WsDevtoolsClient::flush(Self) -> Result[Unit, String]
+pub fn WsDevtoolsClient::pending_outbound_bytes(Self) -> Int32
+pub fn WsDevtoolsClient::poll_connect(Self) -> Result[Bool, String]
+pub fn WsDevtoolsClient::poll_wire_frames(Self) -> Result[Array[Bytes], String]
+pub fn WsDevtoolsClient::send_wire_frame(Self, Bytes) -> Result[Unit, String]
+
+type WsDevtoolsPeer
+
+pub struct WsDevtoolsServer[Node] {
+  agent : UiHostDevtools[Node]
+  listener : @Rpc.TcpListener
+  mut peers : Array[WsDevtoolsPeer]
+}
+pub fn[Node] WsDevtoolsServer::agent(Self[Node]) -> UiHostDevtools[Node]
+pub fn[Node] WsDevtoolsServer::bind(UiHostDevtools[Node], host? : String, port? : Int32) -> Result[Self[Node], String]
+pub fn[Node] WsDevtoolsServer::client_count(Self[Node]) -> Int32
+pub fn[Node] WsDevtoolsServer::close(Self[Node]) -> Unit
+pub fn[Node] WsDevtoolsServer::local_port(Self[Node]) -> Int32
+pub fn[Node] WsDevtoolsServer::peer_paths(Self[Node]) -> Array[String]
+pub fn[Node] WsDevtoolsServer::pending_outbound_bytes(Self[Node]) -> Int32
+pub fn[Node] WsDevtoolsServer::poll(Self[Node]) -> Int32
+
+// Type aliases
+pub using @HostTesting {type LayoutCacheDiff as LayoutParityDiff}
+
+// Traits
+pub(open) trait CdpBus {
+  fn cdp(Self, Int64, String, String) -> Result[String, String]
+  fn ingest(Self, String) -> Unit
+}
+
+pub(open) trait Diagnostics {
+  fn snapshot(Self, DiagnosticQuery) -> Result[String, String]
+  fn publish_frame(Self, UInt32, UInt32) -> Result[Unit, String]
+  fn service(Self) -> Result[Bool, String]
+}
+
+pub(open) trait DiagnosticsCapHost {
+  fn install_diagnostics_service(Self, DiagnosticsService) -> Result[Unit, String]
+}
+
+pub(open) trait FrameCapture {
+  fn present(Self) -> UInt64
+  fn capture(Self, Int64?, String) -> Result[CapturedFrame, String]
+  fn close(Self) -> Unit
+}
+
+pub(open) trait InspectOverlay {
+  fn set_highlight(Self, Int32, InspectRect?) -> Unit
+  fn last_rect(Self) -> InspectRect?
+  fn node_id(Self) -> Int32
+  fn clear(Self) -> Unit
+  fn set_pick_mode(Self, Bool) -> Unit
+  fn pick_mode(Self) -> Bool
+}
+
+pub(open) trait NodeFrames {
+  fn frame_of(Self, Int32) -> InspectRect?
+  fn hit_test(Self, Double, Double) -> Int32
+}
+
+pub(open) trait ServeFrameSource {
+  fn present(Self) -> UInt64
+  fn capture(Self, Int64?, String) -> Result[CapturedFrame, String]
+}
+
+pub(open) trait TreeSource {
+  fn publish(Self, String, TreeSnapshotMem, TreeSnapshotMem) -> Unit
+  fn snapshot(Self, String, String) -> Result[TreeSnapshotMem?, String]
+}

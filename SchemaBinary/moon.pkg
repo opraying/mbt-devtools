@@ -1,0 +1,9 @@
+// Generic SchemaBinary binary codec & structural fingerprinting (`opraying/devtools/SchemaBinary`).
+// Transport-agnostic and portable across native + js targets.
+import {
+  "moonbitlang/core/encoding/utf8",
+}
+
+supported_targets = "native+js"
+
+warnings = "-implicit_impl_as_method-missing_priv-unused_constructor-unused_field"

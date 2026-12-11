@@ -1,0 +1,96 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/devtools/Dials"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_MAX_COLOR_STOPS : Int32 = 8
+
+pub fn clamp_dial_number(Double, Double?, Double?, Double?) -> Double?
+
+pub fn decode_gradient_stops(String) -> Result[Array[DialColorStop]?, Unit]
+
+pub fn encode_gradient_stops(Array[DialColorStop]?) -> String
+
+pub fn extract_shape3d_type(String) -> String?
+
+pub fn filter_controls(Array[DialControlMeta], String) -> Array[DialControlMeta]
+
+pub fn filter_panel(DialPanel, String) -> DialPanel?
+
+pub fn format_label(String) -> String
+
+pub fn infer_range(Double) -> (Double, Double, Double)
+
+pub fn infer_step(Double, Double) -> Double
+
+pub fn is_hex_color(String) -> Bool
+
+pub fn parent_path(String) -> String?
+
+pub fn shape3d_default_json(String?, String?) -> String
+
+pub fn shape3d_preset_options(overrides? : Array[(String, String)]) -> Array[(String, String)]
+
+pub fn shape3d_presets() -> Array[Shape3dPreset]
+
+pub fn wire_kind(String) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct DialColorStop {
+  color : String
+  position : Double
+}
+
+pub(all) enum DialControlKind {
+  Slider(Double, Double, Double)
+  Toggle
+  Choice(Array[String])
+  Folder(Array[DialControlMeta])
+}
+
+pub(all) struct DialControlMeta {
+  path : String
+  label : String
+  kind : DialControlKind
+}
+
+pub(all) struct DialPanel {
+  id : String
+  name : String
+  controls : Array[DialControlMeta]
+  values : Map[String, DialValue]
+}
+
+pub struct DialStore {
+  // private fields
+}
+pub fn DialStore::get_value(Self, String, String) -> DialValue?
+pub fn DialStore::new() -> Self
+pub fn DialStore::panels(Self) -> Array[DialPanel]
+pub fn DialStore::register_panel(Self, id~ : String, name~ : String, Array[DialControlMeta], defaults? : Array[(String, DialValue)]) -> Unit
+pub fn DialStore::set_value(Self, String, String, DialValue) -> Bool
+
+#derive(Eq)
+pub(all) enum DialValue {
+  Num(Double)
+  BoolVal(Bool)
+  StrVal(String)
+}
+pub fn DialValue::display(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Shape3dPreset {
+  label : String
+  shape_type : String
+  json : String
+}
+
+// Type aliases
+
+// Traits

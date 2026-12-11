@@ -1,0 +1,467 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/devtools/Rpc"
+
+import {
+  "moonbitlang/core/debug",
+  "opraying/devtools/SchemaBinary",
+}
+
+// Values
+pub fn rpc_clear_product_wake() -> Unit
+
+pub let rpc_max_wait_ms : Double
+
+pub let rpc_message_fingerprint : UInt64
+
+pub fn rpc_message_layout() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn rpc_message_wire_smoke() -> Result[String, String]
+
+pub fn rpc_note_product_wake() -> Unit
+
+pub let rpc_poll_bytes : Int32
+
+pub fn rpc_product_wake_pending() -> Bool
+
+pub fn rpc_request_id_key(RpcRequestId) -> String
+
+pub fn rpc_smoke_probe(Result[String, String], &RpcConnections) -> Result[String, String]
+
+pub fn rpc_take_product_wake_script() -> String
+
+pub fn rpc_transport_client_smoke() -> Result[String, String]
+
+pub fn schema_binary_decode_evolution(Bytes) -> Result[@SchemaBinary.SchemaBinaryValue, String]
+
+pub fn schema_binary_decode_layout(@SchemaBinary.SchemaBinaryLayout, Bytes) -> Result[@SchemaBinary.SchemaBinaryValue, String]
+
+pub fn schema_binary_decode_layout_fp(@SchemaBinary.SchemaBinaryLayout, Bytes) -> Result[@SchemaBinary.SchemaBinaryValue, String]
+
+pub let schema_binary_default_max_frame : Int32
+
+pub fn schema_binary_encode_evolution(@SchemaBinary.SchemaBinaryValue) -> Bytes
+
+pub fn schema_binary_encode_layout(@SchemaBinary.SchemaBinaryLayout, @SchemaBinary.SchemaBinaryValue) -> Result[Bytes, String]
+
+pub fn schema_binary_encode_layout_fp(@SchemaBinary.SchemaBinaryLayout, @SchemaBinary.SchemaBinaryValue) -> Result[Bytes, String]
+
+pub fn schema_binary_encode_value_mode(Array[Byte], @SchemaBinary.SchemaBinaryLayout, @SchemaBinary.SchemaBinaryValue, Bool) -> Result[Unit, String]
+
+pub let schema_binary_envelope : Byte
+
+pub let schema_binary_envelope_fp : Byte
+
+pub fn schema_binary_field_id_from_name(String) -> UInt32
+
+pub fn schema_binary_layout_fingerprint(@SchemaBinary.SchemaBinaryLayout) -> Bytes
+
+pub fn schema_binary_rec_get(Array[(UInt32, @SchemaBinary.SchemaBinaryValue)], UInt32) -> @SchemaBinary.SchemaBinaryValue?
+
+pub fn schema_binary_sentinel_set_hash(Array[@SchemaBinary.SchemaBinarySentinel]) -> UInt32
+
+pub fn schema_binary_sentinel_tag_str(String, String) -> UInt32
+
+pub fn schema_binary_tagged_variant(Array[@SchemaBinary.SchemaBinarySentinel], Array[@SchemaBinary.SchemaBinaryField]) -> @SchemaBinary.SchemaBinaryTaggedVariant
+
+pub fn schema_binary_tagged_variant_str(String, String, Array[@SchemaBinary.SchemaBinaryField]) -> @SchemaBinary.SchemaBinaryTaggedVariant
+
+pub fn transport_bytes_concat(Bytes, Bytes) -> Bytes
+
+pub fn transport_bytes_eq(Bytes, Bytes) -> Bool
+
+pub fn transport_bytes_slice(Bytes, Int32, Int32) -> Bytes
+
+pub fn transport_hex(Bytes) -> String
+
+pub fn transport_in_process() -> (TransportConn, TransportConn)
+
+pub fn transport_stdio_memory() -> (TransportConn, TransportConn)
+
+pub fn transport_stream(&ByteTransport, String) -> TransportConn
+
+pub fn transport_tcp_memory(String) -> (TransportConn, TransportConn)
+
+pub fn transport_ws_with(&ByteTransport, String, client? : Bool) -> TransportConn
+
+pub fn ws_accept_key(String, (Bytes) -> Result[Bytes, String]) -> Result[String, String]
+
+pub fn ws_accept_stream(&ByteTransport, (Bytes) -> Result[Bytes, String]) -> Result[(TransportConn, WsUpgrade), String]
+
+pub fn ws_conn_byte_poll(TransportConn, Int32) -> TransportPoll
+
+pub fn ws_conn_byte_shutdown_write(TransportConn) -> Unit
+
+pub fn ws_conn_byte_write(TransportConn, Bytes) -> Result[Unit, String]
+
+pub fn ws_conn_byte_write_step(TransportConn, Bytes) -> Result[Int32?, String]
+
+pub fn ws_conn_control_write(TransportConn, Int32, Bytes) -> Result[Unit, String]
+
+pub fn ws_encode_binary_frame(TransportConn, Bytes) -> Bytes
+
+pub fn ws_encode_frame(Int32, Bytes, Bool) -> Bytes
+
+pub fn ws_framing_smoke() -> Result[Unit, String]
+
+pub let ws_max_message : Int32
+
+pub fn ws_parse_port(String) -> Int32?
+
+pub fn ws_try_parse_frame(Bytes) -> Result[(Int32, Bytes, Int32)?, String]
+
+// Errors
+
+// Types and methods
+pub(all) struct FrameParser {
+  mut buf : Array[Byte]
+  mut start : Int32
+  max_frame_size : Int32?
+  mut spent : Bool
+}
+pub fn FrameParser::default() -> Self
+pub fn FrameParser::feed(Self, Bytes) -> Result[Array[Bytes], String]
+pub fn FrameParser::new(Int32?) -> Self
+
+type MemoryEndpoint
+
+pub(all) struct NoopSchemaHandler {
+  _pad : Int32
+}
+pub fn NoopSchemaHandler::new() -> Self
+pub impl SchemaWireHandler for NoopSchemaHandler
+
+pub(all) struct RpcClient {
+  conn : TransportConn
+  options : RpcClientOptions
+  mut parser : FrameParser
+  mut next_id : Int32
+  mut pending : Map[String, RpcClientPending]
+  mut closed : Bool
+}
+pub fn RpcClient::close(Self) -> Unit
+pub fn RpcClient::new(TransportConn, RpcClientOptions) -> Self
+pub fn RpcClient::pump(Self) -> Result[Int32, String]
+pub fn RpcClient::start_stream(Self, String, Bytes) -> Result[String, String]
+pub fn RpcClient::start_unary(Self, String, Bytes) -> Result[String, String]
+pub fn RpcClient::stream_next(Self, String) -> Result[Bytes?, String]
+pub fn RpcClient::take_unary(Self, String) -> Result[Bytes?, String]
+
+pub(all) struct RpcClientOptions {
+  stream_buffer : Int32
+}
+pub fn RpcClientOptions::buffer(Int32) -> Self
+pub fn RpcClientOptions::default() -> Self
+
+type RpcClientPending
+
+#derive(Eq)
+pub(all) enum RpcEndpointKind {
+  Upper
+  Echo
+  RouterServe
+  SchemaServe
+  ThreadedUpper
+  ThreadedEcho
+}
+
+#derive(Eq, @debug.Debug)
+pub enum RpcExitCause {
+  Success
+  Fail
+  Die
+  Interrupted
+}
+
+type RpcGuestEnd
+
+#derive(@debug.Debug)
+pub enum RpcMessage {
+  Request(String, String, Bytes)
+  Ack(String)
+  Interrupt(String)
+  Ping
+  Chunk(String, Bytes)
+  Exit(String, RpcExitCause, Bytes)
+  Pong
+  Defect(String)
+}
+
+pub(all) struct RpcPipes {
+  connections : &RpcConnections?
+  mut next : Int32
+  mut open : Map[Int32, RpcGuestEnd]
+  mut endpoints : Map[String, RpcEndpointKind]
+  mut routers : Map[String, RpcRouter]
+  mut schema_handlers : Map[String, &SchemaWireHandler]
+  mut serve_options : Map[String, RpcServerOptions]
+  mut wake_set : Bool
+  mut wake_count : Int32
+  mut last_error : String
+}
+pub fn RpcPipes::clear_wake(Self) -> Unit
+pub fn RpcPipes::close(Self, Int32) -> Result[Unit, String]
+pub fn RpcPipes::close_all(Self) -> Result[Unit, String]
+pub fn RpcPipes::contains(Self, String) -> Bool
+pub fn RpcPipes::is_empty(Self) -> Bool
+pub fn RpcPipes::last_error(Self) -> String
+pub fn RpcPipes::len(Self) -> Int32
+pub fn RpcPipes::names(Self) -> Array[String]
+pub fn RpcPipes::new(connections? : &RpcConnections?) -> Self
+pub fn RpcPipes::new_session(Self) -> Self
+pub fn RpcPipes::open(Self, String) -> Result[Int32, String]
+pub fn RpcPipes::poll(Self, Int32, Double) -> RpcPoll
+pub fn RpcPipes::register_memory(Self, String, RpcEndpointKind) -> Unit
+pub fn RpcPipes::send(Self, Int32, Bytes) -> Bool
+pub fn RpcPipes::serve(Self, String, RpcRouter, RpcServerOptions) -> Unit
+pub fn RpcPipes::serve_schema(Self, String, &SchemaWireHandler) -> Unit
+pub fn RpcPipes::set_wake(Self) -> Unit
+pub fn RpcPipes::unregister(Self, String) -> Bool
+pub fn RpcPipes::uses_connections(Self) -> Bool
+pub fn RpcPipes::wake_armed(Self) -> Bool
+pub fn RpcPipes::wake_count(Self) -> Int32
+
+#derive(@debug.Debug)
+pub(all) enum RpcPoll {
+  Data(Bytes)
+  Empty
+  Closed
+  Failed(String)
+}
+
+#derive(@debug.Debug)
+pub(all) enum RpcRequestId {
+  Number(Double)
+  String(String)
+}
+
+type RpcRequestState
+
+pub(all) struct RpcRouter {
+  mut handlers : Map[String, RpcRouterHandler]
+  mut requests : Int32
+}
+pub fn RpcRouter::contains(Self, String) -> Bool
+pub fn RpcRouter::dispatch(Self, String, Bytes) -> Result[Bytes, String]
+pub fn RpcRouter::len(Self) -> Int32
+pub fn RpcRouter::names(Self) -> Array[String]
+pub fn RpcRouter::new() -> Self
+pub fn RpcRouter::register(Self, String, RpcRouterHandler) -> Unit
+pub fn RpcRouter::request_count(Self) -> Int32
+pub fn RpcRouter::unregister(Self, String) -> Bool
+
+#derive(Eq)
+pub enum RpcRouterHandler {
+  Upper
+  Echo
+  TagPrefix
+}
+
+pub(all) struct RpcServer {
+  mut handlers : Map[String, RpcServerHandler]
+  options : RpcServerOptions
+  mut requests : Map[String, RpcRequestState]
+  mut outbox : Array[RpcMessage]
+  mut stats : RpcServerStats
+  mut closed : Bool
+}
+pub fn RpcServer::close(Self) -> Unit
+pub fn RpcServer::handle(Self, RpcMessage) -> Unit
+pub fn RpcServer::new(RpcServerOptions) -> Self
+pub fn RpcServer::register(Self, String, RpcServerHandler) -> Unit
+pub fn RpcServer::stats(Self) -> RpcServerStats
+pub fn RpcServer::take_outbox(Self) -> Array[RpcMessage]
+
+#derive(Eq)
+pub enum RpcServerHandler {
+  UnaryUpper
+  UnaryEcho
+  StreamComma
+  StreamUpperOnce
+}
+
+pub(all) struct RpcServerOptions {
+  supports_ack : Bool
+  fatal_defects : Bool
+}
+pub fn RpcServerOptions::default() -> Self
+pub fn RpcServerOptions::no_ack() -> Self
+
+pub(all) struct RpcServerStats {
+  mut requests : Int32
+  mut interrupts : Int32
+  mut acks : Int32
+  mut pings : Int32
+  mut max_unacked : Int32
+}
+pub fn RpcServerStats::new() -> Self
+
+type RpcStreamSlot
+
+pub(all) struct RpcTransportServe {
+  conn : TransportConn
+  server : RpcServer
+  mut parser : FrameParser
+  mut ids : Map[String, RpcRequestId]
+  mut closed : Bool
+}
+pub fn RpcTransportServe::closed(Self) -> Bool
+pub fn RpcTransportServe::new(TransportConn, RpcServer) -> Self
+pub fn RpcTransportServe::poll(Self) -> Result[Int32, String]
+pub fn RpcTransportServe::server(Self) -> RpcServer
+
+type RpcUnarySlot
+
+#derive(@debug.Debug)
+pub(all) enum RpcWireMessage {
+  Request(RpcWireRequest)
+  Ack(RpcRequestId)
+  Interrupt(RpcRequestId)
+  Ping
+  Eof
+  Chunk(RpcRequestId, Bytes)
+  Exit(RpcRequestId, Bytes)
+  Defect(Bytes)
+  Pong
+}
+pub fn RpcWireMessage::decode(Bytes) -> Result[Self, String]
+pub fn RpcWireMessage::encode(Self) -> Result[Bytes, String]
+
+#derive(@debug.Debug)
+pub(all) struct RpcWireRequest {
+  id : RpcRequestId
+  tag : String
+  payload : Bytes
+  headers : Array[(String, String)]
+  is_notification : Bool
+  trace_id : String?
+  span_id : String?
+  sampled : Bool?
+}
+
+type SchemaGuestWake
+
+pub struct TcpListener {
+  mut fd : Int32
+  port : Int32
+}
+pub fn TcpListener::accept(Self) -> Result[TcpStream?, String]
+pub fn TcpListener::bind(String, Int32) -> Result[Self, String]
+pub fn TcpListener::close(Self) -> Unit
+pub fn TcpListener::is_open(Self) -> Bool
+pub fn TcpListener::local_port(Self) -> Int32
+
+pub struct TcpStream {
+  mut fd : Int32
+  peer : String
+  mut open : Bool
+}
+pub fn TcpStream::close(Self) -> Unit
+pub fn TcpStream::connect(String, Int32) -> Result[Self, String]
+pub fn TcpStream::is_open(Self) -> Bool
+pub fn TcpStream::peer(Self) -> String
+pub impl ByteTransport for TcpStream
+
+pub(all) struct TransportConn {
+  peer : String
+  mut reader_open : Bool
+  mut writer_open : Bool
+  kind : TransportKind
+  read_ep : MemoryEndpoint
+  write_ep : MemoryEndpoint
+  bytes : &ByteTransport?
+  mut ws_mask : Bool
+  mut ws_fragments : Bytes
+  mut ws_buf : Bytes
+  mut ws_closed : Bool
+}
+pub fn TransportConn::abort(Self) -> Unit
+pub fn TransportConn::close(Self) -> Unit
+pub fn TransportConn::is_open(Self) -> Bool
+pub fn TransportConn::kind(Self) -> TransportKind
+pub fn TransportConn::peer(Self) -> String
+pub fn TransportConn::poll_chunk(Self) -> TransportPoll
+pub fn TransportConn::write_frames(Self, Bytes) -> Result[Unit, String]
+
+#derive(Eq, @debug.Debug)
+pub enum TransportKind {
+  Memory
+  ByteStream
+  Ws
+}
+
+#derive(@debug.Debug)
+pub(all) enum TransportPoll {
+  Data(Bytes)
+  Empty
+  Eof
+}
+
+pub struct WsClientHandshake {
+  bt : &ByteTransport
+  expected_accept : String
+  peer : String
+  head : WsHttpHead
+  mut request : Bytes
+  mut settled : Bool
+}
+pub fn WsClientHandshake::cancel(Self) -> Unit
+pub fn WsClientHandshake::new(&ByteTransport, String, String, String, (Bytes) -> Result[Bytes, String]) -> Result[Self, String]
+pub fn WsClientHandshake::poll(Self) -> Result[TransportConn?, String]
+
+type WsHttpHead
+
+pub struct WsServerHandshake {
+  bt : &ByteTransport
+  peer : String
+  sha1 : (Bytes) -> Result[Bytes, String]
+  head : WsHttpHead
+  mut settled : Bool
+}
+pub fn WsServerHandshake::cancel(Self) -> Unit
+pub fn WsServerHandshake::new(&ByteTransport, String, (Bytes) -> Result[Bytes, String]) -> Result[Self, String]
+pub fn WsServerHandshake::poll(Self) -> Result[(TransportConn, WsUpgrade)?, String]
+
+pub(all) struct WsUpgrade {
+  path : String
+  headers : Array[String]
+}
+
+// Type aliases
+pub using @SchemaBinary {type SchemaBinaryCauseReason}
+
+pub using @SchemaBinary {type SchemaBinaryField}
+
+pub using @SchemaBinary {type SchemaBinaryLayout}
+
+pub using @SchemaBinary {type SchemaBinarySentinel}
+
+pub using @SchemaBinary {type SchemaBinarySentinelLit}
+
+pub using @SchemaBinary {type SchemaBinaryTaggedVariant}
+
+pub using @SchemaBinary {type SchemaBinaryValue}
+
+// Traits
+pub(open) trait ByteTransport {
+  fn write(Self, Bytes) -> Result[Unit, String]
+  fn write_step(Self, Bytes) -> Result[Int32?, String]
+  fn poll(Self, Int32) -> TransportPoll
+  fn shutdown_write(Self) -> Unit
+  fn close(Self) -> Unit
+  fn is_open(Self) -> Bool
+  fn begin_polling(Self) -> Result[Unit, String]
+}
+
+pub(open) trait RpcConnection {
+  fn send(Self, Bytes) -> Bool
+  fn poll(Self, Int32) -> RpcPoll
+  fn close(Self) -> Result[Unit, String]
+}
+
+pub(open) trait RpcConnections {
+  fn connect(Self, Bool) -> Result[&RpcConnection, String]
+}
+
+pub(open) trait SchemaWireHandler {
+  fn handle_wire_frame(Self, Bytes) -> Result[Array[Bytes], String]
+}

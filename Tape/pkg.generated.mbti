@@ -1,0 +1,166 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/devtools/Tape"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const MAX_CATCH_UP : Int32 = 480
+
+pub const TAPE_CAP : Int32 = 36000
+
+pub const TAPE_WIDGET_KIND_CHROME_TAB : Int32 = 32
+
+pub const TAPE_WIDGET_KIND_ROUTE : Int32 = 33
+
+pub const TOUCH_FIX : Double = 128.0
+
+pub fn append_tape_widgets(TapeRing, Array[RingWidget]) -> Unit
+
+pub fn contact_word(Array[Double]) -> Double
+
+pub fn create_tape_ring() -> TapeRing
+
+pub fn decode_contact(Double) -> TouchContact
+
+pub fn expand_frames(Tape) -> Result[Array[FrameInput], String]
+
+pub fn expand_tape_frame_inputs(Tape) -> Result[Array[TapeFrameInput], String]
+
+pub fn expand_tape_host(Tape) -> Array[Array[@json.Json]?]
+
+pub fn expand_tape_touch(TapeTracks) -> Array[Array[Double]?]
+
+pub fn expand_tape_touch_surfaces(TapeTracks) -> Array[Array[Int32]?]
+
+pub fn expand_tape_widgets(Tape) -> Array[Array[RingWidget]?]
+
+pub fn export_tape_ring(TapeRing, String?, @json.Json?) -> Tape
+
+pub fn fnv1a(Bytes) -> String
+
+pub fn mark_tape_host_injected(TapeRing, Array[@json.Json]) -> Unit
+
+pub fn mark_tape_host_injected_text(TapeRing, String) -> Unit
+
+pub fn pack_touch_float(Double, Double, Double, Bool) -> Double
+
+pub fn record_tape_catch_up(TapeRing, Double) -> Unit
+
+pub fn record_tape_frame(TapeRing, Array[Double]?, Array[Int32]?, Array[RingWidget]?) -> Unit
+
+pub fn record_tape_host(TapeRing, @json.Json) -> Unit
+
+pub fn record_tape_host_text(TapeRing, String) -> Unit
+
+pub fn record_tape_io(TapeRing, String) -> Unit
+
+pub fn record_tape_net(TapeRing, String) -> Unit
+
+pub fn reset_tape_ring(TapeRing) -> Unit
+
+pub fn tape_contact(Double) -> Array[Double]
+
+pub fn tape_from_frames(Array[FrameInput], String?, @json.Json?) -> Tape
+
+pub fn tape_tracks_frame_count(TapeTracks) -> Int32
+
+pub fn touch_max_coord() -> Double
+
+pub fn validate_host_facts(@json.Json, String) -> Result[Array[@json.Json], String]
+
+pub fn validate_host_facts_text(String, String) -> Result[Array[@json.Json], String]
+
+pub fn validate_tape(@json.Json) -> Result[Tape, String]
+
+pub fn validate_tape_text(String) -> Result[Tape, String]
+
+// Errors
+
+// Types and methods
+pub(all) struct FrameInput {
+  touches : Array[Double]?
+  touch_surfaces : Array[Int32]?
+  widgets : Array[RingWidget]?
+  catch_up : Int32
+  net : String?
+  io : String?
+  host : Array[@json.Json]?
+}
+
+pub(all) struct RingWidget {
+  id : Int32
+  k : Int32
+  v : Double?
+  t : String?
+}
+
+pub(all) struct Tape {
+  app : String?
+  frames : Int32
+  touch : Array[(Int32, Array[Array[Double]])]?
+  touch_surfaces : Array[(Int32, Array[Int32])]?
+  widgets : Array[(Int32, Array[WidgetRow])]?
+  catch_up : Array[(Int32, Int32)]?
+  net : Array[(Int32, String)]?
+  io : Array[(Int32, @json.Json)]?
+  host : Array[(Int32, Array[@json.Json])]?
+  env : @json.Json?
+  start_frame : Int32?
+  origin : @json.Json?
+  bodies : Array[(Int32, String)]?
+  io_bytes : Array[(Int32, String)]?
+}
+pub fn Tape::tracks(Self) -> TapeTracks
+
+pub(all) struct TapeFrameInput {
+  catch_up : Int32
+  net : String?
+  io : String?
+}
+
+pub(all) struct TapeRing {
+  mut touch : Map[Int32, Array[Double]]?
+  mut touch_surfaces : Map[Int32, Array[Int32]]?
+  mut widgets : Map[Int32, Array[RingWidget]]?
+  mut catch_up : Map[Int32, Int32]?
+  mut net : Map[Int32, String]?
+  mut io : Map[Int32, String]?
+  mut host : Map[Int32, Array[@json.Json]]?
+  mut host_base : Map[String, @json.Json]?
+  mut start : Int32
+  mut len : Int32
+  mut first_frame : Int32
+}
+
+pub(all) struct TapeTracks {
+  frames : Int32
+  touch : Array[(Int32, Array[Array[Double]])]?
+  touch_surfaces : Array[(Int32, Array[Int32])]?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TouchContact {
+  id : Int32
+  x : Double
+  y : Double
+  cancel : Bool
+}
+
+pub(all) struct WidgetRow {
+  id : Int32
+  kind : Int32
+  value : WidgetValue
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WidgetValue {
+  Num(Double)
+  Text(String)
+}
+
+// Type aliases
+
+// Traits

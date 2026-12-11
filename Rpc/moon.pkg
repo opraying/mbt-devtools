@@ -1,0 +1,15 @@
+// Generic bidirectional RPC framing & WebSocket framing (`opraying/devtools/Rpc`).
+// Consumes `opraying/devtools/SchemaBinary` for SchemaBinary payload encoding.
+import {
+  "moonbitlang/core/encoding/utf8",
+  "opraying/devtools/SchemaBinary" @sb,
+}
+
+supported_targets = "native+js"
+
+options(
+  "native-stub": [ "native_tcp.c" ],
+  targets: { "tcp_native.mbt": [ "native" ], "tcp_js.mbt": [ "js" ] },
+)
+
+warnings = "-implicit_impl_as_method-missing_priv-unused_constructor-unused_field"

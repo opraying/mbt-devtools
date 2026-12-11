@@ -1,0 +1,859 @@
+///|
+/// End-to-end native loopback TCP + RFC 6455 WebSocket + SchemaBinary DevTools RPC test.
+
+///|
+fn[Node] ws_call_until_exit(
+  server : @devtools.WsDevtoolsServer[Node],
+  client : @devtools.WsDevtoolsClient,
+  req_id : String,
+  tag : String,
+  payload : Bytes,
+) -> Result[Array[@rpc.RpcWireMessage], String] {
+  let wire : @rpc.RpcWireMessage = @rpc.RpcWireMessage::Request({
+    id: String(req_id),
+    tag,
+    payload,
+    headers: [],
+    is_notification: false,
+    trace_id: None,
+    span_id: None,
+    sampled: None,
+  })
+  let frame = match wire.encode() {
+    Err(e) => return Err("encode \{tag}: \{e}")
+    Ok(b) => b
+  }
+  match client.send_wire_frame(frame) {
+    Err(e) => return Err("send \{tag}: \{e}")
+    Ok(_) => ()
+  }
+  let replies : Array[@rpc.RpcWireMessage] = []
+  let mut spins = 0
+  while spins < 2000 {
+    spins = spins + 1
+    let _ = server.poll()
+    let raw = match client.poll_wire_frames() {
+      Err(e) => return Err("poll \{tag}: \{e}")
+      Ok(fs) => fs
+    }
+    let mut i = 0
+    let mut got_exit = false
+    while i < raw.length() {
+      match @rpc.RpcWireMessage::decode(raw[i]) {
+        Err(e) => return Err("decode \{tag} reply: \{e}")
+        Ok(m) => {
+          replies.push(m)
+          match m {
+            @rpc.RpcWireMessage::Exit(_, _) => got_exit = true
+            _ => ()
+          }
+        }
+      }
+      i = i + 1
+    }
+    if got_exit {
+      return Ok(replies)
+    }
+  }
+  Err("timeout waiting for Exit from \{tag}")
+}
+
+///|
+test "ws_sha1 produces RFC 6455 Sec-WebSocket-Accept test vector" {
+  let accept = @rpc.ws_accept_key("dGhlIHNhbXBsZSBub25jZQ==", @devtools.ws_sha1)
+  assert_eq(accept, Ok("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="))
+}
+
+///|
+test "WsDevtoolsServer serves Hello, ListApps, WatchTrees, HitTest, Highlight over real loopback WS" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=640.0,
+    viewport_h=480.0,
+  )
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  let stack = kernel.create_node(VStack)
+  let btn = kernel.create_node(Button)
+  kernel.set_raw_prop(btn, "testid", Str("ws-submit-btn"))
+  kernel.set_raw_prop(btn, "class", Str("w-32 h-16"))
+  kernel.insert_before(stack, btn)
+  kernel.insert_before(kernel.root_id(), stack)
+  kernel.flush()
+
+  let agent = @devtools.UiHostDevtools::new(
+    kernel,
+    app_id="dev.holt.ws-e2e",
+    app_name="WsE2E",
+    platform="macos",
+    contract_fingerprint="fp-ws",
+    cdp_attached=true,
+  )
+  agent.sync_frame(42L)
+
+  let server = @devtools.WsDevtoolsServer::bind(agent, port=0).unwrap()
+  let port = server.local_port()
+  assert_true(port > 0)
+
+  let client = @devtools.WsDevtoolsClient::connect(port~, path="/registry").unwrap()
+  let mut connected = false
+  let mut spins = 0
+  while !connected && spins < 200 {
+    spins = spins + 1
+    let _ = server.poll()
+    connected = client.poll_connect().unwrap()
+  }
+  assert_true(connected)
+  assert_eq(server.client_count(), 1)
+
+  // 1. AppDevtools.Hello over TCP + WebSocket
+  let hello_payload = @rpc.schema_binary_encode_layout(
+    @devtools.hello_request(),
+    @rpc.SchemaBinaryValue::Rec([
+      (691317607U, @rpc.SchemaBinaryValue::Int(1)),
+      (
+        1508557503U,
+        @rpc.SchemaBinaryValue::Arr([@rpc.SchemaBinaryValue::Str("elements")]),
+      ),
+      (2139599045U, @rpc.SchemaBinaryValue::Str("fp-ws")),
+      (3088387913U, @rpc.SchemaBinaryValue::Str("ws-e2e-client")),
+    ]),
+  ).unwrap()
+  let hello_replies = ws_call_until_exit(
+    server, client, "ws-1", "Hello", hello_payload,
+  ).unwrap()
+  assert_eq(hello_replies.length(), 1)
+  match hello_replies[0] {
+    @rpc.RpcWireMessage::Exit(_, hole) =>
+      match
+        @rpc.schema_binary_decode_layout(
+          @devtools.app_devtools_hello_exit(),
+          hole,
+        ) {
+        Ok(@rpc.SchemaBinaryValue::ExitOk(_)) => ()
+        _ => fail("expected ExitOk from Hello over WS")
+      }
+    _ => fail("expected Exit message for Hello")
+  }
+
+  // 2. Registry.ListApps over TCP + WebSocket
+  let empty_payload = @rpc.schema_binary_encode_layout(
+    @rpc.SchemaBinaryLayout::Undefined,
+    @rpc.SchemaBinaryValue::Undefined,
+  ).unwrap()
+  let list_replies = ws_call_until_exit(
+    server, client, "ws-2", "ListApps", empty_payload,
+  ).unwrap()
+  assert_eq(list_replies.length(), 1)
+  match list_replies[0] {
+    @rpc.RpcWireMessage::Exit(_, hole) =>
+      match
+        @rpc.schema_binary_decode_layout(
+          @devtools.registry_list_apps_exit(),
+          hole,
+        ) {
+        Ok(@rpc.SchemaBinaryValue::ExitOk(@rpc.SchemaBinaryValue::Rec(pairs))) =>
+          match
+            @rpc.schema_binary_rec_get(pairs, @devtools.native_fid("apps")) {
+            Some(@rpc.SchemaBinaryValue::Arr(apps)) =>
+              assert_true(apps.length() >= 1)
+            _ => fail("expected apps array in ListApps over WS")
+          }
+        _ => fail("expected ExitOk from ListApps over WS")
+      }
+    _ => fail("expected Exit message for ListApps")
+  }
+
+  // 3. Trees.WatchTrees layout snapshot over TCP + WebSocket
+  let watch_payload = @rpc.schema_binary_encode_layout(
+    @devtools.watch_trees_request(),
+    @rpc.SchemaBinaryValue::Rec([
+      (@devtools.native_fid("kind"), @rpc.SchemaBinaryValue::Str("layout")),
+    ]),
+  ).unwrap()
+  let tree_replies = ws_call_until_exit(
+    server, client, "ws-3", "WatchTrees", watch_payload,
+  ).unwrap()
+  assert_true(tree_replies.length() >= 2)
+  let mut saw_submit_btn = false
+  match tree_replies[0] {
+    @rpc.RpcWireMessage::Chunk(_, chunk_bytes) =>
+      match
+        @rpc.schema_binary_decode_layout(
+          @devtools.trees_watch_trees_chunk(),
+          chunk_bytes,
+        ) {
+        Ok(@rpc.SchemaBinaryValue::Arr(chunks)) =>
+          for ch in chunks {
+            match ch {
+              @rpc.SchemaBinaryValue::Rec(pairs) =>
+                match
+                  @rpc.schema_binary_rec_get(
+                    pairs,
+                    @devtools.native_fid("nodes"),
+                  ) {
+                  Some(@rpc.SchemaBinaryValue::Arr(nodes)) =>
+                    for node in nodes {
+                      match node {
+                        @rpc.SchemaBinaryValue::Rec(np) =>
+                          match
+                            @rpc.schema_binary_rec_get(
+                              np,
+                              @devtools.native_fid("name"),
+                            ) {
+                            Some(@rpc.SchemaBinaryValue::Str(s)) =>
+                              if s == "ws-submit-btn" {
+                                saw_submit_btn = true
+                              }
+                            _ => ()
+                          }
+                        _ => ()
+                      }
+                    }
+                  _ => ()
+                }
+              _ => ()
+            }
+          }
+        _ => fail("failed to decode WatchTrees chunk over WS")
+      }
+    _ => fail("expected Chunk before Exit for WatchTrees")
+  }
+  assert_true(saw_submit_btn)
+
+  // 4. Elements.HitTest inside button frame over TCP + WebSocket
+  let ht_payload = @rpc.schema_binary_encode_layout(
+    @devtools.hit_test_request(),
+    @rpc.SchemaBinaryValue::Rec([
+      (4228665076U, @rpc.SchemaBinaryValue::Num(20.0)),
+      (4245442695U, @rpc.SchemaBinaryValue::Num(10.0)),
+    ]),
+  ).unwrap()
+  let ht_replies = ws_call_until_exit(
+    server, client, "ws-4", "HitTest", ht_payload,
+  ).unwrap()
+  match ht_replies[0] {
+    @rpc.RpcWireMessage::Exit(_, hole) =>
+      match
+        @rpc.schema_binary_decode_layout(
+          @devtools.elements_hit_test_exit(),
+          hole,
+        ) {
+        Ok(@rpc.SchemaBinaryValue::ExitOk(@rpc.SchemaBinaryValue::Rec(pairs))) =>
+          match @rpc.schema_binary_rec_get(pairs, 404624056U) {
+            Some(@rpc.SchemaBinaryValue::Int(hit_id)) => assert_eq(hit_id, btn)
+            _ => fail("expected hit_id in HitTest WS reply")
+          }
+        _ => fail("expected ExitOk from HitTest over WS")
+      }
+    _ => fail("expected Exit message for HitTest")
+  }
+
+  // 5. Elements.Highlight over TCP + WebSocket updates live overlay state
+  let hl_payload = @rpc.schema_binary_encode_layout(
+    @devtools.highlight_request(),
+    @rpc.SchemaBinaryValue::Rec([(404624056U, @rpc.SchemaBinaryValue::Int(btn))]),
+  ).unwrap()
+  let hl_replies = ws_call_until_exit(
+    server, client, "ws-5", "Highlight", hl_payload,
+  ).unwrap()
+  assert_eq(hl_replies.length(), 1)
+  assert_eq(@devtools.InspectOverlay::node_id(agent.overlay()), btn)
+  match @devtools.InspectOverlay::last_rect(agent.overlay()) {
+    Some(r) => {
+      assert_eq(r.w, 128.0)
+      assert_eq(r.h, 64.0)
+    }
+    None => fail("expected Highlight overlay rect after WS call")
+  }
+
+  client.close()
+  let _ = server.poll()
+  server.close()
+}
+
+///|
+priv struct StubWsFrameSource {
+  mut seq : UInt64
+}
+
+///|
+impl @devtools.ServeFrameSource for StubWsFrameSource with fn present(self) {
+  self.seq = self.seq + 1UL
+  self.seq
+}
+
+///|
+impl @devtools.ServeFrameSource for StubWsFrameSource with fn capture(
+  self,
+  _target,
+  format,
+) {
+  let bytes = Bytes::from_array([
+    b'\x89', b'\x50', b'\x4e', b'\x47', b'\x0d', b'\x0a', b'\x1a', b'\x0a', b'\x01',
+    b'\x02', b'\x03', b'\x04', b'\x05', b'\x06', b'\x07', b'\x08',
+  ])
+  Ok({
+    seq: if self.seq == 0UL {
+      1UL
+    } else {
+      self.seq
+    },
+    width: 64,
+    height: 48,
+    scale: 2.0,
+    format,
+    bytes,
+  })
+}
+
+///|
+test "WsDevtoolsServer serves Trees, DevStats, Capture, and Diagnostics over real loopback WS" {
+  let g = @reactive.Graph::new()
+  g.enable_causal()
+  let s = g.signal(10)
+  let m = g.memo(() => s.get() + 5)
+  assert_eq(m.get(), 15)
+  let wm = @fabric.WorkMeter::new(enabled=true)
+  wm.record_layout_frame(rebuilt=true, repainted=true)
+
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=800.0,
+    viewport_h=600.0,
+  )
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  let root = kernel.create_node(VStack)
+  let btn = kernel.create_node(Button)
+  kernel.set_raw_prop(btn, "title", Str("Inspect WS"))
+  kernel.set_raw_prop(btn, "testid", Str("ws-unified-btn"))
+  kernel.set_raw_prop(btn, "class", Str("w-36 h-12"))
+  kernel.insert_before(root, btn)
+  kernel.insert_before(kernel.root_id(), root)
+  kernel.flush()
+
+  let sf : StubWsFrameSource = { seq: 0UL, }
+  let agent = @devtools.UiHostDevtools::new(
+    kernel,
+    app_id="dev.holt.ws-unified",
+    app_name="WsUnified",
+    platform="macos",
+    serve_frames=Some(sf),
+    graph=Some(g),
+    work_meter=Some(wm),
+  )
+  let _ = agent.step_frame(dt_ms=16.0)
+  let audit = agent.run_audit()
+  assert_eq(audit.fault_count(), 0)
+
+  let server = @devtools.WsDevtoolsServer::bind(agent, port=0).unwrap()
+  let port = server.local_port()
+  let client = @devtools.WsDevtoolsClient::connect(port~, path="/devtools").unwrap()
+  let mut connected = false
+  let mut spins = 0
+  while !connected && spins < 200 {
+    spins = spins + 1
+    let _ = server.poll()
+    connected = client.poll_connect().unwrap()
+  }
+  assert_true(connected)
+
+  // 1) WatchTrees over WS
+  let watch_payload = @rpc.schema_binary_encode_layout(
+    @devtools.watch_trees_request(),
+    @rpc.SchemaBinaryValue::Rec([
+      (@devtools.native_fid("kind"), @rpc.SchemaBinaryValue::Str("layout")),
+    ]),
+  ).unwrap()
+  let tree_replies = ws_call_until_exit(
+    server, client, "u-trees", "WatchTrees", watch_payload,
+  ).unwrap()
+  assert_true(tree_replies.length() >= 2)
+
+  // 2) DevStats over WS returns nodes, layout_passes, audit & reactive telemetry
+  let empty_payload = @rpc.schema_binary_encode_layout(
+    @rpc.SchemaBinaryLayout::Undefined,
+    @rpc.SchemaBinaryValue::Undefined,
+  ).unwrap()
+  let stats_replies = ws_call_until_exit(
+    server, client, "u-stats", "DevStats", empty_payload,
+  ).unwrap()
+  let mut saw_layout_passes = false
+  match stats_replies[0] {
+    @rpc.RpcWireMessage::Exit(_, hole) =>
+      match
+        @rpc.schema_binary_decode_layout(@devtools.stats_dev_stats_exit(), hole) {
+        Ok(@rpc.SchemaBinaryValue::ExitOk(@rpc.SchemaBinaryValue::Rec(pairs))) =>
+          match
+            @rpc.schema_binary_rec_get(pairs, @devtools.native_fid("entries")) {
+            Some(@rpc.SchemaBinaryValue::Arr(entries)) =>
+              for e in entries {
+                match e {
+                  @rpc.SchemaBinaryValue::Rec(ep) =>
+                    match
+                      @rpc.schema_binary_rec_get(
+                        ep,
+                        @devtools.native_fid("key"),
+                      ) {
+                      Some(@rpc.SchemaBinaryValue::Str("layout_passes")) =>
+                        saw_layout_passes = true
+                      _ => ()
+                    }
+                  _ => ()
+                }
+              }
+            _ => fail("expected entries in DevStats WS reply")
+          }
+        _ => fail("expected ExitOk from DevStats over WS")
+      }
+    _ => fail("expected Exit message for DevStats")
+  }
+  assert_true(saw_layout_passes)
+
+  // 3) Capture over WS returns non-empty frame bytes from ServeFrameSource
+  let cap_payload = @rpc.schema_binary_encode_layout(
+    @devtools.screenshot_request(),
+    @rpc.SchemaBinaryValue::Rec([
+      (@devtools.native_fid("format"), @rpc.SchemaBinaryValue::Str("png")),
+      (@devtools.native_fid("chunkSize"), @rpc.SchemaBinaryValue::Int(1024)),
+    ]),
+  ).unwrap()
+  let cap_replies = ws_call_until_exit(
+    server, client, "u-cap", "Capture", cap_payload,
+  ).unwrap()
+  assert_true(cap_replies.length() >= 2)
+  let mut saw_png_bytes = false
+  match cap_replies[0] {
+    @rpc.RpcWireMessage::Chunk(_, chunk_bytes) =>
+      match
+        @rpc.schema_binary_decode_layout(
+          @devtools.screenshot_capture_chunk(),
+          chunk_bytes,
+        ) {
+        Ok(@rpc.SchemaBinaryValue::Arr(chunks)) =>
+          for ch in chunks {
+            match ch {
+              @rpc.SchemaBinaryValue::Rec(cp) =>
+                match
+                  @rpc.schema_binary_rec_get(cp, @devtools.native_fid("bytes")) {
+                  Some(@rpc.SchemaBinaryValue::Bytes(bs)) =>
+                    if bs.length() >= 8 {
+                      saw_png_bytes = true
+                    }
+                  _ => ()
+                }
+              _ => ()
+            }
+          }
+        _ => fail("failed to decode Capture chunk over WS")
+      }
+    _ => fail("expected Chunk before Exit for Capture")
+  }
+  assert_true(saw_png_bytes)
+
+  // 4) Diagnostics over WS returns ExportMetrics JSON
+  let diag_payload = @rpc.schema_binary_encode_layout(
+    @devtools.diagnostics_query_request(),
+    @rpc.SchemaBinaryValue::Str("otlp"),
+  ).unwrap()
+  let diag_replies = ws_call_until_exit(
+    server, client, "u-diag", "Diagnostics", diag_payload,
+  ).unwrap()
+  match diag_replies[0] {
+    @rpc.RpcWireMessage::Exit(_, hole) =>
+      match
+        @rpc.schema_binary_decode_layout(
+          @devtools.diagnostics_snapshot_exit(),
+          hole,
+        ) {
+        Ok(@rpc.SchemaBinaryValue::ExitOk(@rpc.SchemaBinaryValue::Str(json))) => {
+          assert_true(json.contains("\"telemetry\":"))
+          assert_true(json.contains("\"workMeter\":"))
+          assert_true(json.contains("\"reactiveStats\":"))
+          assert_true(json.contains("\"nodeCount\":"))
+          assert_true(json.contains("\"parityDiffs\":0"))
+        }
+        _ => fail("expected ExitOk(Str) from Diagnostics over WS")
+      }
+    _ => fail("expected Exit message for Diagnostics")
+  }
+
+  client.close()
+  let _ = server.poll()
+  server.close()
+  kernel.dispose()
+}
+
+///|
+priv struct LargeWsFrameSource {
+  payload : Bytes
+  mut seq : UInt64
+}
+
+///|
+impl @devtools.ServeFrameSource for LargeWsFrameSource with fn present(self) {
+  self.seq = self.seq + 1UL
+  self.seq
+}
+
+///|
+impl @devtools.ServeFrameSource for LargeWsFrameSource with fn capture(
+  self,
+  _target,
+  format,
+) {
+  Ok({
+    seq: if self.seq == 0UL {
+      1UL
+    } else {
+      self.seq
+    },
+    width: 2560,
+    height: 1600,
+    scale: 2.0,
+    format,
+    bytes: self.payload,
+  })
+}
+
+///|
+test "WsDevtoolsServer streams 3000+ node WatchTrees and >=1.3MB Capture without EAGAIN abort" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=1280.0,
+    viewport_h=800.0,
+  )
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  kernel.begin_batch()
+  let wrapper = kernel.create_node(VStack)
+  kernel.set_raw_prop(wrapper, "class", Str("flex flex-col w-full h-full"))
+  kernel.insert_before(kernel.root_id(), wrapper)
+  let mut g = 0
+  while g < 31 {
+    let row = kernel.create_node(HStack)
+    kernel.set_raw_prop(row, "testid", Str("grp-\{g}"))
+    kernel.insert_before(wrapper, row)
+    let mut c = 0
+    while c < 100 {
+      let item = kernel.create_node(Label)
+      kernel.set_raw_prop(item, "text", Str("cell-\{g}-\{c}"))
+      if g == 30 && c == 99 {
+        kernel.set_raw_prop(item, "testid", Str("ws-3k-tail"))
+      }
+      kernel.insert_before(row, item)
+      c = c + 1
+    }
+    g = g + 1
+  }
+  kernel.end_batch()
+  assert_true(kernel.node_count() > 3000)
+
+  let png_size = 1350000
+  let large_payload = Bytes::makei(png_size, fn(i) {
+    match i {
+      0 => b'\x89'
+      1 => b'\x50'
+      2 => b'\x4e'
+      3 => b'\x47'
+      4 => b'\x0d'
+      5 => b'\x0a'
+      6 => b'\x1a'
+      7 => b'\x0a'
+      _ => ((i * 73 + 19) % 251).to_byte()
+    }
+  })
+  let sf : LargeWsFrameSource = { payload: large_payload, seq: 0UL, }
+  let agent = @devtools.UiHostDevtools::new(
+    kernel,
+    app_id="dev.holt.ws-large",
+    app_name="WsLarge",
+    platform="macos",
+    serve_frames=Some(sf),
+  )
+  agent.sync_frame(1L)
+
+  let server = @devtools.WsDevtoolsServer::bind(agent, port=0).unwrap()
+  let port = server.local_port()
+  let client = @devtools.WsDevtoolsClient::connect(port~, path="/devtools").unwrap()
+  let mut connected = false
+  let mut spins = 0
+  while !connected && spins < 200 {
+    spins = spins + 1
+    let _ = server.poll()
+    connected = client.poll_connect().unwrap()
+  }
+  assert_true(connected)
+
+  // 1) WatchTrees with 3,133 nodes across chunked WS frames
+  let watch_payload = @rpc.schema_binary_encode_layout(
+    @devtools.watch_trees_request(),
+    @rpc.SchemaBinaryValue::Rec([
+      (@devtools.native_fid("kind"), @rpc.SchemaBinaryValue::Str("layout")),
+    ]),
+  ).unwrap()
+  let tree_replies = ws_call_until_exit(
+    server, client, "lg-trees", "WatchTrees", watch_payload,
+  ).unwrap()
+  let mut total_nodes_received = 0
+  let mut saw_tail_node = false
+  for msg in tree_replies {
+    match msg {
+      @rpc.RpcWireMessage::Chunk(_, chunk_bytes) =>
+        match
+          @rpc.schema_binary_decode_layout(
+            @devtools.trees_watch_trees_chunk(),
+            chunk_bytes,
+          ) {
+          Ok(@rpc.SchemaBinaryValue::Arr(chunks)) =>
+            for ch in chunks {
+              match ch {
+                @rpc.SchemaBinaryValue::Rec(pairs) =>
+                  match
+                    @rpc.schema_binary_rec_get(
+                      pairs,
+                      @devtools.native_fid("nodes"),
+                    ) {
+                    Some(@rpc.SchemaBinaryValue::Arr(nodes)) => {
+                      total_nodes_received = total_nodes_received +
+                        nodes.length()
+                      for node in nodes {
+                        match node {
+                          @rpc.SchemaBinaryValue::Rec(np) =>
+                            match
+                              @rpc.schema_binary_rec_get(
+                                np,
+                                @devtools.native_fid("name"),
+                              ) {
+                              Some(@rpc.SchemaBinaryValue::Str("ws-3k-tail")) =>
+                                saw_tail_node = true
+                              _ => ()
+                            }
+                          _ => ()
+                        }
+                      }
+                    }
+                    _ => ()
+                  }
+                _ => ()
+              }
+            }
+          _ => fail("failed to decode large WatchTrees chunk")
+        }
+      _ => ()
+    }
+  }
+  assert_true(total_nodes_received > 3000)
+  assert_true(saw_tail_node)
+
+  // 2) Capture 1.35 MB binary frame in one single chunk (tests >128KB EAGAIN + 64-bit WS len)
+  let cap_single_payload = @rpc.schema_binary_encode_layout(
+    @devtools.screenshot_request(),
+    @rpc.SchemaBinaryValue::Rec([
+      (@devtools.native_fid("format"), @rpc.SchemaBinaryValue::Str("png")),
+      (@devtools.native_fid("chunkSize"), @rpc.SchemaBinaryValue::Int(2000000)),
+    ]),
+  ).unwrap()
+  let single_replies = ws_call_until_exit(
+    server, client, "lg-cap-1", "Capture", cap_single_payload,
+  ).unwrap()
+  let reassembled_single : Array[Byte] = []
+  for msg in single_replies {
+    match msg {
+      @rpc.RpcWireMessage::Chunk(_, chunk_bytes) =>
+        match
+          @rpc.schema_binary_decode_layout(
+            @devtools.screenshot_capture_chunk(),
+            chunk_bytes,
+          ) {
+          Ok(@rpc.SchemaBinaryValue::Arr(chunks)) =>
+            for ch in chunks {
+              match ch {
+                @rpc.SchemaBinaryValue::Rec(cp) =>
+                  match
+                    @rpc.schema_binary_rec_get(
+                      cp,
+                      @devtools.native_fid("bytes"),
+                    ) {
+                    Some(@rpc.SchemaBinaryValue::Bytes(bs)) =>
+                      for b in bs {
+                        reassembled_single.push(b)
+                      }
+                    _ => ()
+                  }
+                _ => ()
+              }
+            }
+          _ => fail("failed to decode 1.35MB Capture chunk")
+        }
+      _ => ()
+    }
+  }
+  assert_eq(reassembled_single.length(), png_size)
+  let mut idx = 0
+  while idx < png_size {
+    assert_eq(reassembled_single[idx], large_payload[idx])
+    idx = idx + 1
+  }
+
+  // 3) Capture 1.35 MB across 64KB chunks as well
+  let cap_chunked_payload = @rpc.schema_binary_encode_layout(
+    @devtools.screenshot_request(),
+    @rpc.SchemaBinaryValue::Rec([
+      (@devtools.native_fid("format"), @rpc.SchemaBinaryValue::Str("png")),
+      (@devtools.native_fid("chunkSize"), @rpc.SchemaBinaryValue::Int(65536)),
+    ]),
+  ).unwrap()
+  let chunked_replies = ws_call_until_exit(
+    server, client, "lg-cap-64k", "Capture", cap_chunked_payload,
+  ).unwrap()
+  let reassembled_64k : Array[Byte] = []
+  for msg in chunked_replies {
+    match msg {
+      @rpc.RpcWireMessage::Chunk(_, chunk_bytes) =>
+        match
+          @rpc.schema_binary_decode_layout(
+            @devtools.screenshot_capture_chunk(),
+            chunk_bytes,
+          ) {
+          Ok(@rpc.SchemaBinaryValue::Arr(chunks)) =>
+            for ch in chunks {
+              match ch {
+                @rpc.SchemaBinaryValue::Rec(cp) =>
+                  match
+                    @rpc.schema_binary_rec_get(
+                      cp,
+                      @devtools.native_fid("bytes"),
+                    ) {
+                    Some(@rpc.SchemaBinaryValue::Bytes(bs)) =>
+                      for b in bs {
+                        reassembled_64k.push(b)
+                      }
+                    _ => ()
+                  }
+                _ => ()
+              }
+            }
+          _ => fail("failed to decode 64KB Capture chunk")
+        }
+      _ => ()
+    }
+  }
+  assert_eq(reassembled_64k.length(), png_size)
+  assert_eq(server.pending_outbound_bytes(), 0)
+  assert_eq(client.pending_outbound_bytes(), 0)
+
+  client.close()
+  let _ = server.poll()
+  server.close()
+  kernel.dispose()
+}
+
+///|
+test "WsDevtoolsServer serves RunCraftAudit, GetTelemetry, StepFrame, and RemoteControl over real loopback WS" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  let pressed = Ref(0)
+  kernel.begin_batch()
+  let root = kernel.create_node(VStack)
+  kernel.set_prop(root, TestId("ws-ext-root"))
+  kernel.set_class(root, "flex flex-col w-[480px] h-[320px] bg-white p-4")
+  let btn = kernel.create_node(Button)
+  kernel.set_prop(btn, TestId("ws-ext-btn"))
+  kernel.set_prop(btn, Title("WS Action"))
+  kernel.set_class(btn, "w-[140px] h-[36px] bg-blue-600 text-white")
+  kernel.set_event_listener(
+    btn,
+    has_events=true,
+    Some(fn(ev) { if ev is Press { pressed.val = pressed.val + 1 } }),
+  )
+  kernel.insert_before(kernel.root_id(), root)
+  kernel.insert_before(root, btn)
+  kernel.end_batch()
+
+  let wm = @fabric.WorkMeter::new(enabled=true)
+  wm.begin_seg()
+  wm.record_layout_frame(rebuilt=true, repainted=true)
+  let _ = wm.end_seg()
+
+  let agent = @devtools.UiHostDevtools::new(
+    kernel,
+    app_id="dev.holt.ws-ext",
+    app_name="WsExt",
+    platform="macos",
+    work_meter=Some(wm),
+  )
+  agent.sync_frame(1L)
+
+  let server = @devtools.WsDevtoolsServer::bind(agent, port=0).unwrap()
+  let port = server.local_port()
+  let client = @devtools.WsDevtoolsClient::connect(port~, path="/devtools").unwrap()
+  let mut connected = false
+  let mut spins = 0
+  while !connected && spins < 500 {
+    spins = spins + 1
+    let _ = server.poll()
+    connected = client.poll_connect().unwrap()
+  }
+  assert_true(connected)
+
+  fn ws_ext_call(req_id : String, tag : String, json_body : String) -> String {
+    let payload = @rpc.schema_binary_encode_layout(
+      @devtools.diagnostics_query_request(),
+      @rpc.SchemaBinaryValue::Str(json_body),
+    ).unwrap()
+    let replies = ws_call_until_exit(server, client, req_id, tag, payload).unwrap()
+    match replies[0] {
+      @rpc.RpcWireMessage::Exit(_, hole) =>
+        match
+          @rpc.schema_binary_decode_layout(
+            @devtools.diagnostics_snapshot_exit(),
+            hole,
+          ) {
+          Ok(@rpc.SchemaBinaryValue::ExitOk(@rpc.SchemaBinaryValue::Str(s))) =>
+            s
+          _ => ""
+        }
+      _ => ""
+    }
+  }
+
+  let audit_s = ws_ext_call("x-1", "RunCraftAudit", "")
+  assert_true(audit_s.contains("\"total\":0"))
+
+  let step_s = ws_ext_call("x-2", "StepFrame", "{\"frames\":2}")
+  assert_true(step_s.contains("\"frame\":3"))
+
+  let tel_s = ws_ext_call("x-3", "GetTelemetry", "")
+  assert_true(tel_s.contains("\"work_segments\":1"))
+
+  let click_s = ws_ext_call(
+    "x-4",
+    "RemoteControl",
+    "{\"action\":\"click_node\",\"node_id\":\{btn}}",
+  )
+  assert_true(click_s.contains("\"ok\":true"))
+  assert_eq(pressed.val, 1)
+
+  let styles_s = ws_ext_call("x-5", "GetNodeStyles", "{\"node_id\":\{btn}}")
+  assert_true(styles_s.contains("\"kind\":\"button\""))
+  assert_true(styles_s.contains("\"w\":140"))
+
+  let set_cls_s = ws_ext_call(
+    "x-6",
+    "RemoteControl",
+    "{\"action\":\"set_class\",\"node_id\":\{btn},\"text\":\"w-[200px] h-[48px] bg-blue-600 text-white\"}",
+  )
+  assert_true(set_cls_s.contains("\"ok\":true"))
+
+  let styles_after_s = ws_ext_call(
+    "x-7",
+    "GetNodeStyles",
+    "{\"node_id\":\{btn}}",
+  )
+  assert_true(styles_after_s.contains("\"w\":200"))
+  assert_true(styles_after_s.contains("\"h\":48"))
+
+  client.close()
+  let _ = server.poll()
+  server.close()
+  kernel.dispose()
+}
