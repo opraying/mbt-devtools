@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.14] - 2026-12-12
+
+_Milestone m0: pin-update._
+
+## [0.2.13] - 2026-12-12
+
+_Milestone m0: pin-update, unpublished._
+
 ## 0.2.13
 
 - Fix: `RunCraftAudit` no longer reports legitimate layout changes as `sizes_steady` faults. It stepped `SizesSteadyAudit` once per RPC on a synthetic +16.7 ms clock, so two audits many frames apart (every client connect / refresh asks for one) turned any scroll, tab switch or window resize in between into a `Jump` plus a `VelocitySpike` (velocity = delta / 16.6667 ms), and the faults accumulated for the life of the process (a live Verx Studio target showed `faults=996`, all `sizes_steady`). New `UiHostDevtools::check_sizes_steady_at_frame` compares only samples of consecutive frames and re-baselines after a gap or on the same frame; `check_sizes_steady` is unchanged.
@@ -71,3 +79,5 @@
   - `Rpc`: portable RPC framing, byte transport, and RFC 6455 WebSocket framing
   - `Dials`: live parameter Dials store, schema, and presets
   - `Devtools`: DevTools Hub/Agent, `UiHostSession` tree/box snapshots (`collect_kernel_node_boxes`), Reactive/Effect-UI inspectors, and CDP/diagnostics traits
+
+
