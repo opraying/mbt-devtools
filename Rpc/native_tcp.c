@@ -183,6 +183,121 @@ MOONBIT_FFI_EXPORT void devtools_tcp_close(int32_t fd) {
   if (fd >= 0) closesocket((SOCKET)fd);
 }
 
+MOONBIT_FFI_EXPORT int32_t devtools_udp_open_rx(
+  moonbit_bytes_t group_b,
+  int32_t group_len,
+  int32_t port
+) {
+  if (devtools_wsa_init() != 0) return -2;
+  SOCKET fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  if (fd == INVALID_SOCKET) return -2 - (int32_t)WSAGetLastError();
+  BOOL one = 1;
+  setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof(one));
+  u_long mode = 1;
+  if (ioctlsocket(fd, FIONBIO, &mode) != 0) {
+    int e = WSAGetLastError();
+    closesocket(fd);
+    return -2 - e;
+  }
+  struct sockaddr_in addr;
+  memset(&addr, 0, sizeof(addr));
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons((uint16_t)port);
+  addr.sin_addr.s_addr = htonl(INADDR_ANY);
+  if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+    int e = WSAGetLastError();
+    closesocket(fd);
+    return -2 - e;
+  }
+  if (group_b && group_len > 0) {
+    char g[64];
+    size_t n = (size_t)group_len;
+    if (n >= sizeof(g)) n = sizeof(g) - 1;
+    memcpy(g, group_b, n);
+    g[n] = '\0';
+    struct ip_mreq mreq;
+    memset(&mreq, 0, sizeof(mreq));
+    if (inet_pton(AF_INET, g, &mreq.imr_multiaddr) == 1) {
+      mreq.imr_interface.s_addr = htonl(INADDR_ANY);
+      setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, (const char *)&mreq, sizeof(mreq));
+    }
+  }
+  return (int32_t)fd;
+}
+
+MOONBIT_FFI_EXPORT int32_t devtools_udp_open_tx(void) {
+  if (devtools_wsa_init() != 0) return -2;
+  SOCKET fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  if (fd == INVALID_SOCKET) return -2 - (int32_t)WSAGetLastError();
+  u_long mode = 1;
+  ioctlsocket(fd, FIONBIO, &mode);
+  int ttl = 1;
+  setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, (const char *)&ttl, sizeof(ttl));
+  char loop = 1;
+  setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop));
+  return (int32_t)fd;
+}
+
+MOONBIT_FFI_EXPORT int32_t devtools_udp_local_port(int32_t fd) {
+  return devtools_tcp_local_port(fd);
+}
+
+MOONBIT_FFI_EXPORT int32_t devtools_udp_sendto(
+  int32_t fd,
+  moonbit_bytes_t host_b,
+  int32_t host_len,
+  int32_t port,
+  moonbit_bytes_t buf,
+  int32_t len
+) {
+  if (fd < 0 || !buf || len < 0 || port <= 0) return -2;
+  char h[256];
+  devtools_copy_host(host_b, host_len, h, sizeof(h));
+  struct sockaddr_in addr;
+  memset(&addr, 0, sizeof(addr));
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons((uint16_t)port);
+  if (inet_pton(AF_INET, h, &addr.sin_addr) != 1) return -2;
+  int n = sendto((SOCKET)fd, (const char *)buf, len, 0, (struct sockaddr *)&addr, sizeof(addr));
+  if (n >= 0) return (int32_t)n;
+  int err = WSAGetLastError();
+  if (err == WSAEWOULDBLOCK) return -1;
+  return -2 - err;
+}
+
+MOONBIT_FFI_EXPORT int32_t devtools_udp_recvfrom(
+  int32_t fd,
+  moonbit_bytes_t out_buf,
+  int32_t cap,
+  moonbit_bytes_t ip_out,
+  int32_t ip_cap
+) {
+  if (fd < 0 || !out_buf || cap <= 0) return -2;
+  struct sockaddr_in from;
+  memset(&from, 0, sizeof(from));
+  int from_len = (int)sizeof(from);
+  int n = recvfrom((SOCKET)fd, (char *)out_buf, cap, 0, (struct sockaddr *)&from, &from_len);
+  if (n < 0) {
+    int err = WSAGetLastError();
+    if (err == WSAEWOULDBLOCK) return -1;
+    return -2 - err;
+  }
+  if (ip_out && ip_cap > 0) {
+    char ip_tmp[64];
+    memset(ip_tmp, 0, sizeof(ip_tmp));
+    inet_ntop(AF_INET, &from.sin_addr, ip_tmp, sizeof(ip_tmp));
+    size_t ip_n = strlen(ip_tmp);
+    if (ip_n >= (size_t)ip_cap) ip_n = (size_t)ip_cap - 1;
+    memcpy(ip_out, ip_tmp, ip_n);
+    ((uint8_t *)ip_out)[ip_n] = 0;
+  }
+  return (int32_t)n;
+}
+
+MOONBIT_FFI_EXPORT void devtools_udp_close(int32_t fd) {
+  if (fd >= 0) closesocket((SOCKET)fd);
+}
+
 #else
 
 #include <arpa/inet.h>
@@ -335,6 +450,128 @@ MOONBIT_FFI_EXPORT void devtools_tcp_shutdown_write(int32_t fd) {
 }
 
 MOONBIT_FFI_EXPORT void devtools_tcp_close(int32_t fd) {
+  if (fd >= 0) close(fd);
+}
+
+MOONBIT_FFI_EXPORT int32_t devtools_udp_open_rx(
+  moonbit_bytes_t group_b,
+  int32_t group_len,
+  int32_t port
+) {
+  int fd = socket(AF_INET, SOCK_DGRAM, 0);
+  if (fd < 0) return -2 - errno;
+  int one = 1;
+  setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+#ifdef SO_REUSEPORT
+  setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &one, sizeof(one));
+#endif
+  int flags = fcntl(fd, F_GETFL, 0);
+  if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+    int e = errno;
+    close(fd);
+    return -2 - e;
+  }
+  struct sockaddr_in addr;
+  memset(&addr, 0, sizeof(addr));
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons((uint16_t)port);
+  addr.sin_addr.s_addr = htonl(INADDR_ANY);
+  if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+    int e = errno;
+    close(fd);
+    return -2 - e;
+  }
+  if (group_b && group_len > 0) {
+    char g[64];
+    size_t n = (size_t)group_len;
+    if (n >= sizeof(g)) n = sizeof(g) - 1;
+    memcpy(g, group_b, n);
+    g[n] = '\0';
+    struct ip_mreq mreq;
+    memset(&mreq, 0, sizeof(mreq));
+    if (inet_pton(AF_INET, g, &mreq.imr_multiaddr) == 1) {
+      mreq.imr_interface.s_addr = htonl(INADDR_ANY);
+      (void)setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq));
+    }
+  }
+  return (int32_t)fd;
+}
+
+MOONBIT_FFI_EXPORT int32_t devtools_udp_open_tx(void) {
+  int fd = socket(AF_INET, SOCK_DGRAM, 0);
+  if (fd < 0) return -2 - errno;
+  int flags = fcntl(fd, F_GETFL, 0);
+  if (flags >= 0) {
+    (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+  }
+#ifdef SO_NOSIGPIPE
+  int one = 1;
+  setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
+  unsigned char ttl = 1;
+  (void)setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl));
+  unsigned char loop = 1;
+  (void)setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop));
+  return (int32_t)fd;
+}
+
+MOONBIT_FFI_EXPORT int32_t devtools_udp_local_port(int32_t fd) {
+  return devtools_tcp_local_port(fd);
+}
+
+MOONBIT_FFI_EXPORT int32_t devtools_udp_sendto(
+  int32_t fd,
+  moonbit_bytes_t host_b,
+  int32_t host_len,
+  int32_t port,
+  moonbit_bytes_t buf,
+  int32_t len
+) {
+  if (fd < 0 || !buf || len < 0 || port <= 0) return -2;
+  char h[256];
+  devtools_copy_host(host_b, host_len, h, sizeof(h));
+  struct sockaddr_in addr;
+  memset(&addr, 0, sizeof(addr));
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons((uint16_t)port);
+  if (inet_pton(AF_INET, h, &addr.sin_addr) != 1) return -2;
+  ssize_t n = sendto(fd, (const uint8_t *)buf, (size_t)len, 0, (struct sockaddr *)&addr, sizeof(addr));
+  if (n >= 0) return (int32_t)n;
+  int e = errno;
+  if (e == EAGAIN || e == EWOULDBLOCK) return -1;
+  return -2 - e;
+}
+
+MOONBIT_FFI_EXPORT int32_t devtools_udp_recvfrom(
+  int32_t fd,
+  moonbit_bytes_t out_buf,
+  int32_t cap,
+  moonbit_bytes_t ip_out,
+  int32_t ip_cap
+) {
+  if (fd < 0 || !out_buf || cap <= 0) return -2;
+  struct sockaddr_in from;
+  memset(&from, 0, sizeof(from));
+  socklen_t from_len = (socklen_t)sizeof(from);
+  ssize_t n = recvfrom(fd, (uint8_t *)out_buf, (size_t)cap, 0, (struct sockaddr *)&from, &from_len);
+  if (n < 0) {
+    int e = errno;
+    if (e == EAGAIN || e == EWOULDBLOCK) return -1;
+    return -2 - e;
+  }
+  if (ip_out && ip_cap > 0) {
+    char ip_tmp[64];
+    memset(ip_tmp, 0, sizeof(ip_tmp));
+    inet_ntop(AF_INET, &from.sin_addr, ip_tmp, sizeof(ip_tmp));
+    size_t ip_n = strlen(ip_tmp);
+    if (ip_n >= (size_t)ip_cap) ip_n = (size_t)ip_cap - 1;
+    memcpy(ip_out, ip_tmp, ip_n);
+    ((uint8_t *)ip_out)[ip_n] = 0;
+  }
+  return (int32_t)n;
+}
+
+MOONBIT_FFI_EXPORT void devtools_udp_close(int32_t fd) {
   if (fd >= 0) close(fd);
 }
 

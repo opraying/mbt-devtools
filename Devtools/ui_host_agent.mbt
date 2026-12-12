@@ -97,6 +97,31 @@ pub impl[Node] NodeFrames for KernelNodeFrames[Node] with fn hit_test(
 /// binds `Elements` (`Highlight`/`SetPickMode`/`HitTest`), `Trees` kernel
 /// snapshots, `NativePanels`, `MemoryCdpBridge`, and `DevtoolsHub` onto one
 /// `RpcPipes` table (`devtools.hub` and `devtools.app`).
+#derive(Eq, @debug.Debug)
+pub(all) struct DevtoolsEnvState {
+  color_scheme : String
+  reduce_motion : Bool
+  layout_direction : String
+  motion_scale : Double
+  safe_area_top : Double
+  safe_area_bottom : Double
+  locale : String
+}
+
+///|
+pub fn DevtoolsEnvState::default() -> DevtoolsEnvState {
+  {
+    color_scheme: "system",
+    reduce_motion: false,
+    layout_direction: "ltr",
+    motion_scale: 1.0,
+    safe_area_top: 0.0,
+    safe_area_bottom: 0.0,
+    locale: "en-US",
+  }
+}
+
+///|
 pub(all) struct UiHostDevtools[Node] {
   kernel : @UiHost.UiHostSession[Node]
   overlay : MemoryInspectOverlay
@@ -129,6 +154,13 @@ pub(all) struct UiHostDevtools[Node] {
   mut prev_film_rgba : Bytes?
   mut prev_film_w : Int32
   mut prev_film_h : Int32
+  tree_history : Map[String, Array[TreeSnapshotEntry]]
+  tree_diff_cache : Map[String, String]
+  mut hovered_node_id : Int32
+  mut focused_node_id : Int32
+  mut env_state : DevtoolsEnvState
+  mut env_version : Int32
+  mut env_override_handler : ((DevtoolsEnvState) -> Bool)?
 }
 
 ///|
@@ -230,6 +262,13 @@ pub fn[Node] UiHostDevtools::new(
     prev_film_rgba: None,
     prev_film_w: 0,
     prev_film_h: 0,
+    tree_history: Map([]),
+    tree_diff_cache: Map([]),
+    hovered_node_id: 0,
+    focused_node_id: 0,
+    env_state: DevtoolsEnvState::default(),
+    env_version: 0,
+    env_override_handler: None,
   }
   hub.set_extended_handler(
     Some(fn(tag, payload) { agent.handle_extended_unary(tag, payload) }),
@@ -265,8 +304,137 @@ pub fn[Node] UiHostDevtools::sync_frame(
     snap.node_count.reinterpret_as_uint(),
     0U,
   )
+  self.record_tree_history(frame)
+  self.tree_diff_cache.clear()
   native_serve_bind.trees_chunk_cache.clear()
   native_frames_present()
+}
+
+///|
+fn[Node] UiHostDevtools::push_tree_history_entry(
+  self : UiHostDevtools[Node],
+  entry : TreeSnapshotEntry,
+) -> Unit {
+  let ring = match self.tree_history.get(entry.kind) {
+    Some(arr) => arr
+    None => {
+      let arr : Array[TreeSnapshotEntry] = []
+      self.tree_history[entry.kind] = arr
+      arr
+    }
+  }
+  if ring.length() > 0 && ring[ring.length() - 1].frame == entry.frame {
+    ring[ring.length() - 1] = entry
+  } else {
+    ring.push(entry)
+    while ring.length() > 8 {
+      ignore(ring.remove(0))
+    }
+  }
+}
+
+///|
+fn[Node] UiHostDevtools::record_tree_history(
+  self : UiHostDevtools[Node],
+  frame : Int64,
+) -> Unit {
+  for kind in ["layout", "draw"] {
+    match self.trees.snapshot(self.target, kind) {
+      Ok(Some(snap)) => {
+        let attrs : Map[Int64, Array[(String, String)]] = Map([])
+        for r in snap.rows {
+          let a = self.trees.row_attrs(self.target, r.id)
+          if !a.is_empty() {
+            attrs[r.id] = a
+          }
+        }
+        self.push_tree_history_entry({
+          frame: snap.frame,
+          kind,
+          rows: snap.rows,
+          attrs,
+        })
+      }
+      _ => ()
+    }
+  }
+  if self.effect_ui_provider is Some(_) {
+    let eff_rows : Array[TreeRowMem] = []
+    let eff_attrs : Map[Int64, Array[(String, String)]] = Map([])
+    for n in self.latest_effect_ui {
+      eff_rows.push(effect_ui_tree_row(n))
+      eff_attrs[n.id.to_int64()] = effect_ui_node_attrs(n)
+    }
+    self.push_tree_history_entry({
+      frame,
+      kind: "effect-ui",
+      rows: eff_rows,
+      attrs: eff_attrs,
+    })
+  }
+}
+
+///|
+/// Compute (with single-flight caching) an incremental `TreeDiff` JSON payload
+/// for `kind` from `since_frame` to the latest recorded frame.
+pub fn[Node] UiHostDevtools::tree_diff_json(
+  self : UiHostDevtools[Node],
+  kind : String,
+  since_frame : Int64,
+) -> String {
+  let norm_kind = match kind {
+    "draw" => "draw"
+    "effect-ui" => "effect-ui"
+    _ => "layout"
+  }
+  let ring = match self.tree_history.get(norm_kind) {
+    Some(arr) if arr.length() > 0 => arr
+    _ => {
+      let empty_cur : TreeSnapshotEntry = {
+        frame: self.frame_seq,
+        kind: norm_kind,
+        rows: [],
+        attrs: Map([]),
+      }
+      return compute_tree_diff_json(norm_kind, since_frame, empty_cur, None)
+    }
+  }
+  let cur = ring[ring.length() - 1]
+  let cache_key = "\{norm_kind}:\{since_frame}->\{cur.frame}"
+  match self.tree_diff_cache.get(cache_key) {
+    Some(cached) => return cached
+    None => ()
+  }
+  let mut base : TreeSnapshotEntry? = None
+  if since_frame > 0L {
+    for entry in ring {
+      if entry.frame == since_frame {
+        base = Some(entry)
+        break
+      }
+    }
+  }
+  let json = compute_tree_diff_json(norm_kind, since_frame, cur, base)
+  self.tree_diff_cache[cache_key] = json
+  json
+}
+
+///|
+/// Attach a host-specific callback invoked after `OverrideEnvironment` updates
+/// `self.env_state` and `kernel.device_hub()`.
+pub fn[Node] UiHostDevtools::set_env_override_handler(
+  self : UiHostDevtools[Node],
+  handler : ((DevtoolsEnvState) -> Bool)?,
+) -> Unit {
+  self.env_override_handler = handler
+}
+
+///|
+/// Current effective environment override state on this agent.
+pub fn[Node] UiHostDevtools::env_state(
+  self : UiHostDevtools[Node],
+) -> DevtoolsEnvState {
+  self.env_state
 }
 
 ///|

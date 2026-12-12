@@ -1159,3 +1159,280 @@ test "WsDevtoolsServer pushes FrameInvalidated to passive peers and bubbles clic
   server.close()
   kernel.dispose()
 }
+
+///|
+test "HLGO discovery beacon round-trip and loopback UDP announcer/browser" {
+  // v1-only packet without TLV extension remains decodable
+  let v1_pkt = Bytes::from_array([
+    b'\x48', b'\x4c', b'\x47', b'\x4f', b'\x01', b'\x21', b'\xfa', b'\x24', b'\x04',
+    b'd', b'e', b'm', b'o', b'\x04', b'D', b'e', b'm', b'o',
+  ])
+  let v1_dec = @devtools.decode_discovery_beacon(v1_pkt, "192.168.1.20", 100.0).unwrap()
+  assert_eq(v1_dec.name, "demo")
+  assert_eq(v1_dec.title, "Demo")
+  assert_eq(v1_dec.port, 9466)
+  assert_eq(v1_dec.platform, "macos")
+  assert_eq(v1_dec.supports_push, true)
+
+  // Live ephemeral UDP loopback announcer -> browser
+  let browser = @devtools.DiscoveryBrowser::start(port=0, stale_ms=500.0).unwrap()
+  let bport = browser.local_port()
+  assert_true(bport > 0)
+  let announcer = @devtools.DiscoveryAnnouncer::start(
+    name="dev.opraying.design-studio",
+    title="Color System Studio",
+    service_port=9466,
+    platform="macos",
+    ws_path="/devtools?push=1&topics=frame,tree,env&credits=6",
+    group="",
+    discovery_port=bport,
+    also_loopback=true,
+  ).unwrap()
+  assert_true(announcer.tick(1000.0, force=true))
+
+  let mut found = false
+  let mut spins = 0
+  while !found && spins < 200 {
+    spins = spins + 1
+    if browser.poll(1010.0) && browser.apps().length() == 1 {
+      found = true
+    }
+  }
+  assert_true(found)
+  let app = browser.apps()[0]
+  assert_eq(app.name, "dev.opraying.design-studio")
+  assert_eq(app.title, "Color System Studio")
+  assert_eq(app.port, 9466)
+  assert_eq(app.ws_path, "/devtools?push=1&topics=frame,tree,env&credits=6")
+
+  // Stale eviction after stale_ms
+  assert_true(browser.poll(2000.0))
+  assert_eq(browser.apps().length(), 0)
+
+  announcer.close()
+  browser.close()
+}
+
+///|
+test "WsDevtoolsServer GetTreeDiff unchanged, delta, and add/remove" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=240.0,
+  )
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  let root = kernel.create_node(VStack)
+  kernel.set_class(root, "w-[320px] h-[240px]")
+  let lbl = kernel.create_node(Label)
+  kernel.set_prop(lbl, TestId("diff-lbl"))
+  kernel.set_prop(lbl, Text("Alpha"))
+  kernel.set_class(lbl, "w-[100px] h-[24px]")
+  let btn = kernel.create_node(Button)
+  kernel.set_prop(btn, TestId("diff-btn"))
+  kernel.set_class(btn, "w-[80px] h-[30px]")
+  kernel.insert_before(kernel.root_id(), root)
+  kernel.insert_before(root, lbl)
+  kernel.insert_before(root, btn)
+  kernel.flush()
+
+  let agent = @devtools.UiHostDevtools::new(
+    kernel,
+    app_id="dev.holt.diff",
+    app_name="DiffTest",
+    platform="macos",
+  )
+  agent.sync_frame(1L)
+  let server = @devtools.WsDevtoolsServer::bind(agent, port=0).unwrap()
+  let c1 = ws_connect_helper(server)
+
+  let unchanged = ws_ext_call_json(
+    server, c1, "td-1", "GetTreeDiff", "{\"kind\":\"layout\",\"since_frame\":1}",
+  )
+  assert_true(unchanged.contains("\"mode\":\"unchanged\""))
+  assert_true(unchanged.contains("\"upserts\":[]"))
+
+  // Modify 1 attribute/text -> delta with order_changed=false and removes=[]
+  kernel.set_prop(lbl, Text("Beta"))
+  kernel.flush()
+  agent.sync_frame(2L)
+  let delta1 = ws_ext_call_json(
+    server, c1, "td-2", "GetTreeDiff", "{\"kind\":\"layout\",\"since_frame\":1}",
+  )
+  assert_true(delta1.contains("\"mode\":\"delta\""))
+  assert_true(delta1.contains("\"order_changed\":false"))
+  assert_true(delta1.contains("Beta"))
+  assert_true(delta1.contains("\"removes\":[]"))
+
+  // Missing base frame -> full fallback
+  let full_fb = ws_ext_call_json(
+    server, c1, "td-3", "GetTreeDiff", "{\"kind\":\"layout\",\"since_frame\":999}",
+  )
+  assert_true(full_fb.contains("\"mode\":\"full\""))
+
+  // Remove btn and add a new label -> delta with both upsert and remove + order_changed
+  kernel.destroy_node(btn)
+  let extra = kernel.create_node(Label)
+  kernel.set_prop(extra, TestId("diff-extra"))
+  kernel.set_prop(extra, Text("Gamma"))
+  kernel.set_class(extra, "w-[60px] h-[20px]")
+  kernel.insert_before(root, extra)
+  kernel.flush()
+  agent.sync_frame(3L)
+  let delta2 = ws_ext_call_json(
+    server, c1, "td-4", "GetTreeDiff", "{\"kind\":\"layout\",\"since_frame\":2}",
+  )
+  assert_true(delta2.contains("\"mode\":\"delta\""))
+  assert_true(delta2.contains("\"order_changed\":true"))
+  assert_true(delta2.contains("\"removes\":[\{btn}]"))
+  assert_true(delta2.contains("Gamma"))
+
+  c1.close()
+  let _ = server.poll()
+  server.close()
+  kernel.dispose()
+}
+
+///|
+test "WsDevtoolsServer credit backpressure, full input injection, and env overrides" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=400.0,
+    viewport_h=300.0,
+  )
+  let device_hub = @UiHostCore.HostDeviceHub::new()
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops(), device=device_hub)
+  let hovered = Ref(false)
+  let focused = Ref(false)
+  let edited = Ref("")
+  let last_key = Ref("")
+
+  kernel.begin_batch()
+  let root = kernel.create_node(VStack)
+  kernel.set_class(root, "w-[400px] h-[300px]")
+  let field = kernel.create_node(TextField)
+  kernel.set_prop(field, TestId("input-box"))
+  kernel.set_class(field, "w-[200px] h-[36px]")
+  kernel.set_event_listener(
+    field,
+    has_events=true,
+    Some(fn(ev) {
+      match ev {
+        Hover(b) => hovered.val = b
+        Focus(f) => focused.val = f
+        Edit(s) => edited.val = s
+        KeyDown(k) => last_key.val = k
+        _ => ()
+      }
+    }),
+  )
+  kernel.insert_before(kernel.root_id(), root)
+  kernel.insert_before(root, field)
+  kernel.end_batch()
+
+  let agent = @devtools.UiHostDevtools::new(
+    kernel,
+    app_id="dev.holt.ctrl-env",
+    app_name="CtrlEnv",
+    platform="macos",
+  )
+  agent.sync_frame(1L)
+  let server = @devtools.WsDevtoolsServer::bind(agent, port=0).unwrap()
+  let ctrl = ws_connect_helper(server, path="/devtools")
+  // Subscribe watcher with 1 credit so multiple pushes coalesce until PushAck
+  let watcher = ws_connect_helper(
+    server,
+    path="/devtools?push=1&topics=frame,env&credits=1",
+  )
+
+  let frames = @devtools.KernelNodeFrames::new(kernel)
+  let ff = @devtools.NodeFrames::frame_of(frames, field).unwrap()
+  let hx = ff.x + ff.w * 0.5
+  let hy = ff.y + ff.h * 0.5
+
+  let r_hover = ws_ext_call_json(
+    server,
+    ctrl,
+    "in-1",
+    "RemoteControl",
+    "{\"action\":\"hover_point\",\"x\":\{hx},\"y\":\{hy}}",
+  )
+  assert_true(r_hover.contains("\"ok\":true"))
+  assert_eq(hovered.val, true)
+
+  let r_focus = ws_ext_call_json(
+    server,
+    ctrl,
+    "in-2",
+    "RemoteControl",
+    "{\"action\":\"focus_node\",\"node_id\":\{field},\"text\":\"true\"}",
+  )
+  assert_true(r_focus.contains("\"ok\":true"))
+  assert_eq(focused.val, true)
+
+  let r_text = ws_ext_call_json(
+    server,
+    ctrl,
+    "in-3",
+    "RemoteControl",
+    "{\"action\":\"text_input\",\"text\":\"hello\",\"dx\":1}",
+  )
+  assert_true(r_text.contains("\"ok\":true"))
+  assert_eq(edited.val, "hello")
+  assert_eq(last_key.val, "Enter")
+
+  // Watcher had credits=1: frame 2 went out, frames 3 & 4 coalesced!
+  let (_, dropped_before) = server.backpressure_stats()
+  assert_true(dropped_before >= 1)
+
+  // Override environment -> sets reduce_motion + device_hub + pushes EnvironmentChanged
+  let r_env = ws_ext_call_json(
+    server,
+    ctrl,
+    "env-1",
+    "OverrideEnvironment",
+    "{\"color_scheme\":\"dark\",\"reduce_motion\":true,\"layout_direction\":\"rtl\",\"safe_area_top\":44}",
+  )
+  assert_true(r_env.contains("\"color_scheme\":\"dark\""))
+  assert_true(r_env.contains("\"reduce_motion\":true"))
+  assert_true(r_env.contains("\"layout_direction\":\"rtl\""))
+  match kernel.device_hub() {
+    Some(hub) => {
+      let st = hub.state()
+      assert_eq(st.safe_area.top, 44.0)
+      assert_eq(st.accessibility.reduce_motion, true)
+    }
+    None => fail("expected device_hub on kernel")
+  }
+
+  // Refill watcher credits -> should drain coalesced FrameInvalidated
+  let _ = ws_ext_call_json(
+    server,
+    watcher,
+    "ack-1",
+    "PushAck",
+    "{\"credits\":4,\"last_frame\":2}",
+  )
+  let mut saw_coalesced = false
+  let mut spins = 0
+  while !saw_coalesced && spins < 100 {
+    spins = spins + 1
+    let _ = server.poll()
+    for raw in watcher.poll_wire_frames().unwrap() {
+      match @rpc.RpcWireMessage::decode(raw) {
+        Ok(@rpc.RpcWireMessage::Request(req)) =>
+          if req.is_notification && req.tag == "FrameInvalidated" {
+            let body = @utf8.decode_lossy(req.payload[:])
+            if body.contains("\"frame\":5") || body.contains("\"reason\":\"coalesced\"") {
+              saw_coalesced = true
+            }
+          }
+        _ => ()
+      }
+    }
+  }
+  assert_true(saw_coalesced)
+
+  ctrl.close()
+  watcher.close()
+  let _ = server.poll()
+  server.close()
+  kernel.dispose()
+}

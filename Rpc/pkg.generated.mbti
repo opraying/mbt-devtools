@@ -396,6 +396,19 @@ pub(all) enum TransportPoll {
   Eof
 }
 
+pub struct UdpSocket {
+  mut fd : Int32
+  port : Int32
+  mut open : Bool
+}
+pub fn UdpSocket::bind_multicast(group? : String, port? : Int32) -> Result[Self, String]
+pub fn UdpSocket::close(Self) -> Unit
+pub fn UdpSocket::is_open(Self) -> Bool
+pub fn UdpSocket::local_port(Self) -> Int32
+pub fn UdpSocket::open_tx() -> Result[Self, String]
+pub fn UdpSocket::recv_from(Self, max_bytes? : Int32) -> Result[(Bytes, String)?, String]
+pub fn UdpSocket::send_to(Self, String, Int32, Bytes) -> Result[Int32, String]
+
 pub struct WsClientHandshake {
   bt : &ByteTransport
   expected_accept : String

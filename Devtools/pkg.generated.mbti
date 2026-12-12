@@ -30,6 +30,26 @@ pub const DEVTOOLS_HUB_PORT : Int32 = 9466
 
 pub const DEVTOOLS_PROTOCOL_VERSION : Int32 = 1
 
+pub const DISCOVERY_FLAG_IOS : Int32 = 2
+
+pub const DISCOVERY_FLAG_LINUX : Int32 = 16
+
+pub const DISCOVERY_FLAG_MACOS : Int32 = 1
+
+pub const DISCOVERY_FLAG_PUSH_V2 : Int32 = 32
+
+pub const DISCOVERY_FLAG_WEB : Int32 = 4
+
+pub const DISCOVERY_FLAG_WINDOWS : Int32 = 8
+
+pub const DISCOVERY_GROUP : String = "239.255.87.87"
+
+pub const DISCOVERY_MAGIC : UInt32 = 0x4f474c48
+
+pub const DISCOVERY_PORT : Int32 = 8799
+
+pub const DISCOVERY_VERSION : Int32 = 1
+
 pub const ELEMENTS_FINGERPRINT : UInt64 = 0x3cda59057f73503d
 
 pub const NATIVE_FIRST_CDP_ID : UInt64 = 1000001
@@ -113,6 +133,8 @@ pub fn[Node] collect_kernel_node_boxes(@UiHost.UiHostSession[Node]) -> Array[Ker
 pub fn[Node] collect_kernel_tree_rows(@UiHost.UiHostSession[Node]) -> Array[TreeRowMem]
 
 pub fn[Node] collect_ui_host_telemetry(@UiHost.UiHostSession[Node], frame? : Int64, work_meter? : @Fabric.WorkMeter, graph? : @Reactive.Graph, causal? : @Reactive.CausalRing, audit? : @HostTesting.UiCraftAuditReport, contrast_faults? : Int32, unasked_faults? : Int32, focus_visible_faults? : Int32, sizes_steady_faults? : Int32, parity_diffs? : Int32) -> UiHostTelemetrySnapshot
+
+pub fn compute_tree_diff_json(String, Int64, TreeSnapshotEntry, TreeSnapshotEntry?) -> String
 
 pub fn conditional_breakpoint_request() -> @SchemaBinary.SchemaBinaryLayout
 
@@ -210,6 +232,8 @@ pub fn debugger_watch_debugger_success_call_frames() -> @SchemaBinary.SchemaBina
 
 pub fn debugger_watch_debugger_success_call_frames_item_scopes() -> @SchemaBinary.SchemaBinaryLayout
 
+pub fn decode_discovery_beacon(Bytes, String, Double) -> DiscoveredApp?
+
 pub fn dev_stat_entry() -> @SchemaBinary.SchemaBinaryLayout
 
 pub fn dev_stats_result() -> @SchemaBinary.SchemaBinaryLayout
@@ -253,6 +277,8 @@ pub fn elements_watch_tree_error() -> @SchemaBinary.SchemaBinaryLayout
 pub fn elements_watch_tree_exit() -> @SchemaBinary.SchemaBinaryLayout
 
 pub fn elements_watch_tree_success_nodes() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn encode_discovery_beacon(name~ : String, title~ : String, port~ : Int32, platform? : String, ws_path? : String, supports_push? : Bool) -> Bytes
 
 pub fn eval_request() -> @SchemaBinary.SchemaBinaryLayout
 
@@ -829,6 +855,18 @@ pub(all) struct DevtoolsAppInfo {
   capabilities : Array[String]
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct DevtoolsEnvState {
+  color_scheme : String
+  reduce_motion : Bool
+  layout_direction : String
+  motion_scale : Double
+  safe_area_top : Double
+  safe_area_bottom : Double
+  locale : String
+}
+pub fn DevtoolsEnvState::default() -> Self
+
 pub(all) struct DevtoolsForward {
   mut targets : Map[String, String]
 }
@@ -881,6 +919,43 @@ pub(all) struct DiagnosticsService {
   dispatch : (String, Array[@HostValue.HostArg]) -> Result[@HostValue.HostRet, String]
   stop : () -> Result[Unit, String]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DiscoveredApp {
+  name : String
+  title : String
+  host : String
+  port : Int32
+  platform : String
+  ws_path : String
+  supports_push : Bool
+  last_seen_ms : Double
+}
+
+pub struct DiscoveryAnnouncer {
+  socket : @Rpc.UdpSocket
+  beacon : Bytes
+  group : String
+  port : Int32
+  also_loopback : Bool
+  interval_ms : Double
+  mut last_sent_ms : Double
+  mut has_sent : Bool
+}
+pub fn DiscoveryAnnouncer::close(Self) -> Unit
+pub fn DiscoveryAnnouncer::start(name~ : String, title~ : String, service_port~ : Int32, platform? : String, ws_path? : String, supports_push? : Bool, group? : String, discovery_port? : Int32, also_loopback? : Bool, interval_ms? : Double) -> Result[Self, String]
+pub fn DiscoveryAnnouncer::tick(Self, Double, force? : Bool) -> Bool
+
+pub struct DiscoveryBrowser {
+  socket : @Rpc.UdpSocket
+  sessions : Map[String, DiscoveredApp]
+  stale_ms : Double
+}
+pub fn DiscoveryBrowser::apps(Self) -> Array[DiscoveredApp]
+pub fn DiscoveryBrowser::close(Self) -> Unit
+pub fn DiscoveryBrowser::local_port(Self) -> Int32
+pub fn DiscoveryBrowser::poll(Self, Double) -> Bool
+pub fn DiscoveryBrowser::start(group? : String, port? : Int32, stale_ms? : Double) -> Result[Self, String]
 
 pub(all) struct EffectUiEntrySnapshot {
   seq : Int32
@@ -1101,6 +1176,13 @@ pub(all) struct TreeRowMem {
 }
 pub fn TreeRowMem::new(Int64, Int64, Int32, String, name? : String?, box_x? : Double, box_y? : Double, box_w? : Double, box_h? : Double) -> Self
 
+pub(all) struct TreeSnapshotEntry {
+  frame : Int64
+  kind : String
+  rows : Array[TreeRowMem]
+  attrs : Map[Int64, Array[(String, String)]]
+}
+
 pub(all) struct TreeSnapshotMem {
   frame : Int64
   rows : Array[TreeRowMem]
@@ -1144,6 +1226,13 @@ pub(all) struct UiHostDevtools[Node] {
   mut prev_film_rgba : Bytes?
   mut prev_film_w : Int32
   mut prev_film_h : Int32
+  tree_history : Map[String, Array[TreeSnapshotEntry]]
+  tree_diff_cache : Map[String, String]
+  mut hovered_node_id : Int32
+  mut focused_node_id : Int32
+  mut env_state : DevtoolsEnvState
+  mut env_version : Int32
+  mut env_override_handler : ((DevtoolsEnvState) -> Bool)?
 }
 pub fn[Node] UiHostDevtools::capture_film_step(Self[Node], @HostTesting.FilmRecorder[Node], String, dt_ms? : Double, rgba? : Bytes, width? : Int32, height? : Int32, png_path? : String) -> @HostTesting.FilmFrameReport
 pub fn[Node] UiHostDevtools::cdp(Self[Node]) -> MemoryCdpBridge
@@ -1157,6 +1246,7 @@ pub fn[Node] UiHostDevtools::diagnostics(Self[Node]) -> UiHostDiagnostics
 pub fn[Node] UiHostDevtools::dispatch_input_tape(Self[Node], @HostTesting.InputTape) -> Int32
 pub fn[Node] UiHostDevtools::effect_ui_entries(Self[Node]) -> Array[EffectUiEntrySnapshot]
 pub fn[Node] UiHostDevtools::effect_ui_snapshots(Self[Node]) -> Array[EffectUiNodeSnapshot]
+pub fn[Node] UiHostDevtools::env_state(Self[Node]) -> DevtoolsEnvState
 pub fn[Node] UiHostDevtools::frames(Self[Node]) -> KernelNodeFrames[Node]
 pub fn[Node] UiHostDevtools::handle_extended_unary(Self[Node], String, Bytes) -> Result[Bytes, String]?
 pub fn[Node] UiHostDevtools::hub(Self[Node]) -> DevtoolsHub
@@ -1170,6 +1260,7 @@ pub fn[Node] UiHostDevtools::session_id(Self[Node]) -> String
 pub fn[Node] UiHostDevtools::set_effect_ui_entries_provider(Self[Node], (() -> Array[EffectUiEntrySnapshot])?) -> Unit
 pub fn[Node] UiHostDevtools::set_effect_ui_provider(Self[Node], (() -> Array[EffectUiNodeSnapshot])?) -> Unit
 pub fn[Node] UiHostDevtools::set_effect_ui_restore(Self[Node], ((Int32) -> Bool)?) -> Unit
+pub fn[Node] UiHostDevtools::set_env_override_handler(Self[Node], ((DevtoolsEnvState) -> Bool)?) -> Unit
 pub fn[Node] UiHostDevtools::set_node_attrs(Self[Node], Int32, Array[(String, String)]) -> Unit
 pub fn[Node] UiHostDevtools::sizes_steady_audit(Self[Node]) -> @HostTesting.SizesSteadyAudit
 pub fn[Node] UiHostDevtools::sizes_steady_summary(Self[Node]) -> SizesSteadySummary
@@ -1179,6 +1270,7 @@ pub fn[Node] UiHostDevtools::stop_recording_tape(Self[Node]) -> @HostTesting.Inp
 pub fn[Node] UiHostDevtools::sync_frame(Self[Node], Int64) -> Unit
 pub fn[Node] UiHostDevtools::target(Self[Node]) -> String
 pub fn[Node] UiHostDevtools::telemetry(Self[Node]) -> UiHostTelemetrySnapshot
+pub fn[Node] UiHostDevtools::tree_diff_json(Self[Node], String, Int64) -> String
 pub fn[Node] UiHostDevtools::tree_source(Self[Node]) -> MemoryTreeSource
 pub fn[Node] UiHostDevtools::trees(Self[Node]) -> MemoryCoreTrees
 
@@ -1278,9 +1370,15 @@ pub struct WsDevtoolsServer[Node] {
   agent : UiHostDevtools[Node]
   listener : @Rpc.TcpListener
   mut peers : Array[WsDevtoolsPeer]
+  mut last_broadcast_frame : Int64
+  mut last_broadcast_iosurface_seed : String
+  mut last_broadcast_env_version : Int32
 }
 pub fn[Node] WsDevtoolsServer::agent(Self[Node]) -> UiHostDevtools[Node]
+pub fn[Node] WsDevtoolsServer::backpressure_stats(Self[Node]) -> (Int32, Int32)
 pub fn[Node] WsDevtoolsServer::bind(UiHostDevtools[Node], host? : String, port? : Int32) -> Result[Self[Node], String]
+pub fn[Node] WsDevtoolsServer::broadcast_frame_invalidated(Self[Node], reason? : String) -> Int32
+pub fn[Node] WsDevtoolsServer::broadcast_notification(Self[Node], String, String, topic? : String) -> Int32
 pub fn[Node] WsDevtoolsServer::client_count(Self[Node]) -> Int32
 pub fn[Node] WsDevtoolsServer::close(Self[Node]) -> Unit
 pub fn[Node] WsDevtoolsServer::local_port(Self[Node]) -> Int32

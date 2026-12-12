@@ -620,6 +620,46 @@ fn json_str_or(
 }
 
 ///|
+fn json_bool_or(
+  obj : Map[String, Json],
+  key : String,
+  fallback : Bool,
+) -> Bool {
+  match obj.get(key) {
+    Some(True) => true
+    Some(False) => false
+    _ => fallback
+  }
+}
+
+///|
+fn json_i64_or(
+  obj : Map[String, Json],
+  key : String,
+  fallback : Int64,
+) -> Int64 {
+  match obj.get(key) {
+    Some(Number(n, ..)) => n.to_int64()
+    _ => fallback
+  }
+}
+
+///|
+fn env_state_json(env : DevtoolsEnvState, version : Int32) -> String {
+  let obj : Map[String, Json] = Map([])
+  obj["ok"] = Json::boolean(true)
+  obj["version"] = Json::number(version.to_double())
+  obj["color_scheme"] = Json::string(env.color_scheme)
+  obj["reduce_motion"] = Json::boolean(env.reduce_motion)
+  obj["layout_direction"] = Json::string(env.layout_direction)
+  obj["motion_scale"] = Json::number(env.motion_scale)
+  obj["safe_area_top"] = Json::number(env.safe_area_top)
+  obj["safe_area_bottom"] = Json::number(env.safe_area_bottom)
+  obj["locale"] = Json::string(env.locale)
+  Json::object(obj).stringify()
+}
+
+///|
 fn make_audit_fault_json(
   category : String,
   node_id : Int32,
@@ -1448,6 +1488,93 @@ pub fn[Node] UiHostDevtools::handle_extended_unary(
           self.sync_frame(self.frame_seq + 1L)
           (true, 0, n, "tape replayed (\{n} steps)")
         }
+        "key_down" => {
+          let target = if node_id > 0 && self.kernel.get_node(node_id) is Some(_) {
+            node_id
+          } else if self.focused_node_id > 0 &&
+            self.kernel.get_node(self.focused_node_id) is Some(_) {
+            self.focused_node_id
+          } else {
+            self.kernel.root_id()
+          }
+          if target > 0 && self.kernel.get_node(target) is Some(_) && text != "" {
+            self.kernel.emit_node_event(target, KeyDown(text))
+            self.kernel.flush()
+            self.sync_frame(self.frame_seq + 1L)
+            (true, target, self.tape_len, "key_down '\{text}' -> #\{target}")
+          } else {
+            (false, 0, self.tape_len, "key_down target unavailable")
+          }
+        }
+        "hover_point" => {
+          let raw_hit = NodeFrames::hit_test(self.frames, x, y)
+          let hit = if raw_hit > 0 {
+            resolve_interactive_ancestor(self.kernel, raw_hit)
+          } else {
+            0
+          }
+          if hit != self.hovered_node_id {
+            if self.hovered_node_id > 0 &&
+              self.kernel.get_node(self.hovered_node_id) is Some(_) {
+              self.kernel.emit_node_event(self.hovered_node_id, Hover(false))
+            }
+            if hit > 0 && self.kernel.get_node(hit) is Some(_) {
+              self.kernel.emit_node_event(hit, Hover(true))
+            }
+            self.hovered_node_id = hit
+            self.kernel.flush()
+            self.sync_frame(self.frame_seq + 1L)
+          }
+          if hit > 0 {
+            (true, hit, self.tape_len, "hovered point (\{x}, \{y}) -> #\{hit}")
+          } else {
+            (true, 0, self.tape_len, "hover cleared at (\{x}, \{y})")
+          }
+        }
+        "focus_node" => {
+          let focused = text != "false"
+          if node_id > 0 && self.kernel.get_node(node_id) is Some(_) {
+            if focused &&
+              self.focused_node_id > 0 &&
+              self.focused_node_id != node_id &&
+              self.kernel.get_node(self.focused_node_id) is Some(_) {
+              self.kernel.emit_node_event(self.focused_node_id, Focus(false))
+            }
+            self.kernel.emit_node_event(node_id, Focus(focused))
+            self.focused_node_id = if focused { node_id } else { 0 }
+            self.kernel.flush()
+            self.sync_frame(self.frame_seq + 1L)
+            (
+              true,
+              node_id,
+              self.tape_len,
+              "focus \{focused} on node #\{node_id}",
+            )
+          } else {
+            (false, 0, self.tape_len, "node #\{node_id} not found")
+          }
+        }
+        "text_input" => {
+          let target = if node_id > 0 && self.kernel.get_node(node_id) is Some(_) {
+            node_id
+          } else if self.focused_node_id > 0 &&
+            self.kernel.get_node(self.focused_node_id) is Some(_) {
+            self.focused_node_id
+          } else {
+            self.kernel.root_id()
+          }
+          if target > 0 && self.kernel.get_node(target) is Some(_) {
+            self.kernel.emit_node_event(target, Edit(text))
+            if dx > 0.0 {
+              self.kernel.emit_node_event(target, KeyDown("Enter"))
+            }
+            self.kernel.flush()
+            self.sync_frame(self.frame_seq + 1L)
+            (true, target, self.tape_len, "text_input -> #\{target}")
+          } else {
+            (false, 0, self.tape_len, "text_input target unavailable")
+          }
+        }
         _ =>
           (false, 0, self.tape_len, "unknown RemoteControl action: \{action}")
       }
@@ -1501,6 +1628,99 @@ pub fn[Node] UiHostDevtools::handle_extended_unary(
       obj["ok"] = Json::boolean(ok)
       obj["seq"] = Json::number(seq.to_double())
       Some(encode_extended_json_exit(Json::object(obj).stringify()))
+    }
+    "GetTreeDiff" => {
+      let req = match decode_extended_json_payload(payload) {
+        Object(m) => m
+        _ => Map([])
+      }
+      let kind = json_str_or(req, "kind", "layout")
+      let since_frame = json_i64_or(req, "since_frame", 0L)
+      Some(encode_extended_json_exit(self.tree_diff_json(kind, since_frame)))
+    }
+    "SubscribeTopics" =>
+      Some(
+        encode_extended_json_exit("{\"ok\":true,\"subscribed\":true}"),
+      )
+    "PushAck" => Some(encode_extended_json_exit("{\"ok\":true}"))
+    "GetEnvironment" =>
+      Some(
+        encode_extended_json_exit(
+          env_state_json(self.env_state, self.env_version),
+        ),
+      )
+    "OverrideEnvironment" => {
+      let req = match decode_extended_json_payload(payload) {
+        Object(m) => m
+        _ => Map([])
+      }
+      let prev = self.env_state
+      let color_scheme = json_str_or(req, "color_scheme", prev.color_scheme)
+      let reduce_motion = json_bool_or(req, "reduce_motion", prev.reduce_motion)
+      let layout_direction = json_str_or(
+        req,
+        "layout_direction",
+        prev.layout_direction,
+      )
+      let motion_scale = json_num_or(req, "motion_scale", prev.motion_scale)
+      let safe_area_top = json_num_or(req, "safe_area_top", prev.safe_area_top)
+      let safe_area_bottom = json_num_or(
+        req,
+        "safe_area_bottom",
+        prev.safe_area_bottom,
+      )
+      let locale = json_str_or(req, "locale", prev.locale)
+      let next_env : DevtoolsEnvState = {
+        color_scheme,
+        reduce_motion,
+        layout_direction,
+        motion_scale,
+        safe_area_top,
+        safe_area_bottom,
+        locale,
+      }
+      self.env_state = next_env
+      self.kernel.set_reduce_motion(reduce_motion)
+      match self.kernel.device_hub() {
+        Some(hub) => {
+          let cur_dev = hub.state()
+          let changes : Array[@UiHostCore.DeviceChange] = []
+          match color_scheme {
+            "dark" | "Dark" => changes.push(ColorScheme(Dark))
+            "light" | "Light" => changes.push(ColorScheme(Light))
+            _ => ()
+          }
+          match layout_direction {
+            "rtl" | "Rtl" => changes.push(LayoutDirection(Rtl))
+            "ltr" | "Ltr" => changes.push(LayoutDirection(Ltr))
+            _ => ()
+          }
+          changes.push(
+            SafeArea({
+              ..cur_dev.safe_area,
+              top: safe_area_top,
+              bottom: safe_area_bottom,
+            }),
+          )
+          changes.push(
+            Accessibility({ ..cur_dev.accessibility, reduce_motion }),
+          )
+          hub.apply_all(changes)
+        }
+        None => ()
+      }
+      match self.env_override_handler {
+        Some(h) => ignore(h(next_env))
+        None => ()
+      }
+      self.kernel.flush()
+      self.env_version = self.env_version + 1
+      self.sync_frame(self.frame_seq + 1L)
+      Some(
+        encode_extended_json_exit(
+          env_state_json(self.env_state, self.env_version),
+        ),
+      )
     }
     _ => None
   }

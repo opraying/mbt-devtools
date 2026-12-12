@@ -13,6 +13,8 @@ options(
     "tcp_native.mbt": [ "native" ],
     "tcp_js.mbt": [ "js" ],
     "tcp_native_wbtest.mbt": [ "native" ],
+    "udp_native.mbt": [ "native" ],
+    "udp_js.mbt": [ "js" ],
   },
 )
 

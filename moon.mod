@@ -3,7 +3,7 @@
 
 name = "opraying/devtools"
 
-version = "0.2.11"
+version = "0.2.12"
 
 repository = "https://github.com/opraying/mbt-devtools"
 

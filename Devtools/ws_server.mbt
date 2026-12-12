@@ -189,7 +189,88 @@ struct WsDevtoolsPeer {
   outbound : OutboundWriteQueue
   mut path : String
   mut push_subscribed : Bool
+  topics : Map[String, Bool]
+  mut credit_mode : Bool
+  mut push_credits : Int32
+  mut coalesced_frame_reason : String?
+  mut dropped_push_count : Int32
   mut closed : Bool
+}
+
+///|
+fn parse_ws_push_params(path : String) -> (Bool, Array[String], Bool, Int32) {
+  let q_idx = match path.find("?") {
+    Some(i) => i
+    None => return (false, [], false, 0)
+  }
+  let query = path.clamped_view(start=q_idx + 1, end=path.length()).to_owned()
+  let mut push = false
+  let topics : Array[String] = []
+  let mut credits = 0
+  for part in query.split("&") {
+    let kv = part.to_owned()
+    if kv == "push=1" || kv == "push=true" {
+      push = true
+    } else if kv.has_prefix("topics=") {
+      let raw_t = kv.clamped_view(start=7, end=kv.length()).to_owned()
+      for t in raw_t.split(",") {
+        let trimmed = t.to_owned().trim().to_owned()
+        if trimmed != "" {
+          topics.push(trimmed)
+        }
+      }
+    } else if kv.has_prefix("credits=") {
+      let raw_c = kv.clamped_view(start=8, end=kv.length()).to_owned()
+      let parsed = parse_ws_positive_int(raw_c)
+      if parsed > 0 {
+        credits = parsed
+        push = true
+      }
+    }
+  }
+  (push, topics, credits > 0, credits)
+}
+
+///|
+fn parse_ws_positive_int(raw : String) -> Int32 {
+  let trimmed = raw.trim().to_owned()
+  if trimmed == "" {
+    return 0
+  }
+  let mut acc = 0
+  for i in 0..<trimmed.length() {
+    let c = trimmed.code_unit_at(i).to_int()
+    if c < 48 || c > 57 {
+      return 0
+    }
+    acc = acc * 10 + (c - 48)
+    if acc > 64 {
+      return 64
+    }
+  }
+  acc
+}
+
+///|
+fn peer_accepts_topic(p : WsDevtoolsPeer, topic : String) -> Bool {
+  if p.topics.is_empty() {
+    true
+  } else {
+    p.topics.get(topic).unwrap_or(false)
+  }
+}
+
+///|
+fn decode_ws_control_json(payload : Bytes) -> Map[String, Json] {
+  let s = match
+    @rpc.schema_binary_decode_layout(@rpc.SchemaBinaryLayout::Str, payload) {
+    Ok(@rpc.SchemaBinaryValue::Str(text)) => text
+    _ => @utf8.decode_lossy(payload[:])
+  }
+  match (@json.parse(s.trim().to_owned()) catch { _ => Json::null() }) {
+    Object(m) => m
+    _ => Map([])
+  }
 }
 
 ///|
@@ -219,6 +300,7 @@ pub struct WsDevtoolsServer[Node] {
   mut peers : Array[WsDevtoolsPeer]
   mut last_broadcast_frame : Int64
   mut last_broadcast_iosurface_seed : String
+  mut last_broadcast_env_version : Int32
 }
 
 ///|
@@ -238,6 +320,7 @@ pub fn[Node] WsDevtoolsServer::bind(
     peers: [],
     last_broadcast_frame: agent.frame_seq,
     last_broadcast_iosurface_seed: sseed,
+    last_broadcast_env_version: agent.env_version,
   })
 }
 
@@ -281,6 +364,19 @@ pub fn[Node] WsDevtoolsServer::pending_outbound_bytes(
 }
 
 ///|
+pub fn[Node] WsDevtoolsServer::backpressure_stats(
+  self : WsDevtoolsServer[Node],
+) -> (Int32, Int32) {
+  let mut pending = 0
+  let mut dropped = 0
+  for p in self.peers {
+    pending = pending + p.outbound.pending_bytes()
+    dropped = dropped + p.dropped_push_count
+  }
+  (pending, dropped)
+}
+
+///|
 /// Accept pending TCP connections, advance non-blocking RFC 6455 upgrades, and
 /// dispatch inbound SchemaBinary RPC wire frames via `agent.hub()`.
 /// Returns total RPC request/control frames processed on this poll.
@@ -302,6 +398,11 @@ pub fn[Node] WsDevtoolsServer::poll(self : WsDevtoolsServer[Node]) -> Int32 {
               outbound: OutboundWriteQueue::new(),
               path: "/",
               push_subscribed: false,
+              topics: Map([]),
+              credit_mode: false,
+              push_credits: 0,
+              coalesced_frame_reason: None,
+              dropped_push_count: 0,
               closed: false,
             })
           Err(_) => stream.close()
@@ -320,7 +421,16 @@ pub fn[Node] WsDevtoolsServer::poll(self : WsDevtoolsServer[Node]) -> Int32 {
             Ok(Some((c, upg))) => {
               p.conn = Some(c)
               p.path = upg.path
-              p.push_subscribed = upg.path.contains("push=1")
+              let (push_sub, topic_list, credit_mode, push_credits) = parse_ws_push_params(
+                upg.path,
+              )
+              p.push_subscribed = push_sub
+              p.topics.clear()
+              for t in topic_list {
+                p.topics[t] = true
+              }
+              p.credit_mode = credit_mode
+              p.push_credits = push_credits
               p.handshake = None
             }
             Ok(None) => ()
@@ -367,6 +477,38 @@ pub fn[Node] WsDevtoolsServer::poll(self : WsDevtoolsServer[Node]) -> Int32 {
                         Ok(@rpc.RpcWireMessage::Request(req)) =>
                           if req.tag == "SubscribePush" {
                             p.push_subscribed = true
+                          } else if req.tag == "SubscribeTopics" {
+                            p.push_subscribed = true
+                            let obj = decode_ws_control_json(req.payload)
+                            match obj.get("topics") {
+                              Some(Array(arr)) => {
+                                p.topics.clear()
+                                for item in arr {
+                                  if item is String(t) && t != "" {
+                                    p.topics[t] = true
+                                  }
+                                }
+                              }
+                              _ => ()
+                            }
+                            match obj.get("credits") {
+                              Some(Number(n, ..)) => {
+                                let cr = n.to_int()
+                                if cr > 0 {
+                                  p.credit_mode = true
+                                  p.push_credits = cr.min(64)
+                                }
+                              }
+                              _ => ()
+                            }
+                          } else if req.tag == "PushAck" {
+                            let obj = decode_ws_control_json(req.payload)
+                            let grant = match obj.get("credits") {
+                              Some(Number(n, ..)) => n.to_int().max(1)
+                              _ => 1
+                            }
+                            p.credit_mode = true
+                            p.push_credits = (p.push_credits + grant).min(64)
                           }
                         _ => ()
                       }
@@ -428,18 +570,105 @@ pub fn[Node] WsDevtoolsServer::poll(self : WsDevtoolsServer[Node]) -> Int32 {
     if self.agent.frame_seq != self.last_broadcast_frame ||
       cur_seed != self.last_broadcast_iosurface_seed {
       ignore(self.broadcast_frame_invalidated(reason="sync"))
+    } else {
+      // Flush coalesced frame invalidations to peers whose credits or queue
+      // capacity recovered since the skipped push.
+      for p in self.peers {
+        if !p.closed &&
+          p.push_subscribed &&
+          peer_accepts_topic(p, "frame") &&
+          p.outbound.pending_bytes() < 65536 &&
+          (!p.credit_mode || p.push_credits > 0) {
+          match p.coalesced_frame_reason {
+            Some(reason) => {
+              p.coalesced_frame_reason = None
+              ignore(self.send_frame_invalidated_to_peer(p, reason))
+            }
+            None => ()
+          }
+        }
+      }
+    }
+    if self.agent.env_version != self.last_broadcast_env_version {
+      self.last_broadcast_env_version = self.agent.env_version
+      ignore(
+        self.broadcast_notification(
+          "EnvironmentChanged",
+          env_state_json(self.agent.env_state, self.agent.env_version),
+          topic="env",
+        ),
+      )
     }
   }
   processed
 }
 
 ///|
+fn[Node] WsDevtoolsServer::frame_invalidated_payload_json(
+  self : WsDevtoolsServer[Node],
+  reason : String,
+) -> String {
+  let (sid, ssz, sseed) = iosurface_stats_snapshot()
+  let obj : Map[String, Json] = Map([])
+  obj["frame"] = Json::number(self.agent.frame_seq.to_double())
+  obj["nodes"] = Json::number(self.agent.latest_telemetry.node_count.to_double())
+  obj["iosurface_id"] = Json::string(sid)
+  obj["iosurface_size"] = Json::string(ssz)
+  obj["iosurface_seed"] = Json::string(sseed)
+  obj["reason"] = Json::string(reason)
+  Json::object(obj).stringify()
+}
+
+///|
+fn[Node] WsDevtoolsServer::send_frame_invalidated_to_peer(
+  self : WsDevtoolsServer[Node],
+  p : WsDevtoolsPeer,
+  reason : String,
+) -> Bool {
+  let msg : @rpc.RpcWireMessage = @rpc.RpcWireMessage::Request({
+    id: @rpc.RpcRequestId::Number(0.0),
+    tag: "FrameInvalidated",
+    payload: @utf8.encode(self.frame_invalidated_payload_json(reason)),
+    headers: [],
+    is_notification: true,
+    trace_id: None,
+    span_id: None,
+    sampled: None,
+  })
+  let wire_bytes = match msg.encode() {
+    Ok(b) => b
+    Err(_) => return false
+  }
+  match p.conn {
+    Some(c) => {
+      p.outbound.push(@rpc.ws_encode_binary_frame(c, wire_bytes))
+      match p.outbound.drain(c) {
+        Ok(_) => {
+          if p.credit_mode && p.push_credits > 0 {
+            p.push_credits = p.push_credits - 1
+          }
+          true
+        }
+        Err(_) => {
+          c.abort()
+          p.closed = true
+          false
+        }
+      }
+    }
+    None => false
+  }
+}
+
+///|
 /// Broadcast one SchemaBinary notification wire frame (`is_notification=true`)
-/// to every push-subscribed peer with outbound queue backpressure (< 512 KB).
+/// to every push-subscribed peer matching `topic` with outbound queue + credit
+/// backpressure.
 pub fn[Node] WsDevtoolsServer::broadcast_notification(
   self : WsDevtoolsServer[Node],
   tag : String,
   payload_json : String,
+  topic~ : String = "frame",
 ) -> Int32 {
   if self.peers.is_empty() {
     return 0
@@ -462,20 +691,36 @@ pub fn[Node] WsDevtoolsServer::broadcast_notification(
   let mut i = 0
   while i < self.peers.length() {
     let p = self.peers[i]
-    if !p.closed && p.push_subscribed {
-      match p.conn {
-        Some(c) =>
-          if p.outbound.pending_bytes() < 524288 {
+    if !p.closed && p.push_subscribed && peer_accepts_topic(p, topic) {
+      let over_budget = (p.credit_mode && p.push_credits <= 0) ||
+        p.outbound.pending_bytes() >= 131072
+      if over_budget {
+        p.dropped_push_count = p.dropped_push_count + 1
+        if tag == "FrameInvalidated" {
+          p.coalesced_frame_reason = Some("coalesced")
+        }
+      } else {
+        match p.conn {
+          Some(c) => {
             p.outbound.push(@rpc.ws_encode_binary_frame(c, wire_bytes))
             match p.outbound.drain(c) {
-              Ok(_) => sent = sent + 1
+              Ok(_) => {
+                if p.credit_mode && p.push_credits > 0 {
+                  p.push_credits = p.push_credits - 1
+                }
+                if tag == "FrameInvalidated" {
+                  p.coalesced_frame_reason = None
+                }
+                sent = sent + 1
+              }
               Err(_) => {
                 c.abort()
                 p.closed = true
               }
             }
           }
-        None => ()
+          None => ()
+        }
       }
     }
     i = i + 1
@@ -490,19 +735,13 @@ pub fn[Node] WsDevtoolsServer::broadcast_frame_invalidated(
   self : WsDevtoolsServer[Node],
   reason~ : String = "flush",
 ) -> Int32 {
-  let (sid, ssz, sseed) = iosurface_stats_snapshot()
-  let obj : Map[String, Json] = Map([])
-  obj["frame"] = Json::number(self.agent.frame_seq.to_double())
-  obj["nodes"] = Json::number(self.agent.latest_telemetry.node_count.to_double())
-  obj["iosurface_id"] = Json::string(sid)
-  obj["iosurface_size"] = Json::string(ssz)
-  obj["iosurface_seed"] = Json::string(sseed)
-  obj["reason"] = Json::string(reason)
+  let (_, _, sseed) = iosurface_stats_snapshot()
   self.last_broadcast_frame = self.agent.frame_seq
   self.last_broadcast_iosurface_seed = sseed
   self.broadcast_notification(
     "FrameInvalidated",
-    Json::object(obj).stringify(),
+    self.frame_invalidated_payload_json(reason),
+    topic="frame",
   )
 }
 

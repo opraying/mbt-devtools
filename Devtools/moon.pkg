@@ -22,6 +22,7 @@ import {
   "opraying/reactive/Reactive" @reactive,
   "opraying/ui-host/HostTesting",
   "opraying/ui-host/UiHost",
+  "opraying/ui-host/UiHostCore",
 } for "test"
 
 import {
