@@ -113,13 +113,54 @@ MOONBIT_FFI_EXPORT int32_t devtools_tcp_connect(moonbit_bytes_t host_b, int32_t 
   return (int32_t)fd;
 }
 
+/* State of a non-blocking connect() once send()/recv() report WSAENOTCONN:
+ * Winsock keeps returning WSAENOTCONN both while the handshake is pending and
+ * after it failed (e.g. a refused connect), so the only way to tell them
+ * apart is select(): a failed connect is signalled in exceptfds with the
+ * error in SO_ERROR, a completed one in writefds. Returns 0 while pending,
+ * 1 once connected, or -(error) after a failure. */
+static int devtools_connect_state(SOCKET fd) {
+  fd_set wfds, efds;
+  FD_ZERO(&wfds);
+  FD_ZERO(&efds);
+  FD_SET(fd, &wfds);
+  FD_SET(fd, &efds);
+  struct timeval tv;
+  tv.tv_sec = 0;
+  tv.tv_usec = 0;
+  int r = select(0, NULL, &wfds, &efds, &tv);
+  if (r == SOCKET_ERROR) {
+    int e = WSAGetLastError();
+    return -(e > 0 ? e : 1);
+  }
+  if (r == 0) return 0;
+  int so_err = 0;
+  int slen = (int)sizeof(so_err);
+  if (getsockopt(fd, SOL_SOCKET, SO_ERROR, (char *)&so_err, &slen) != 0) {
+    int e = WSAGetLastError();
+    return -(e > 0 ? e : 1);
+  }
+  if (so_err != 0) return -so_err;
+  if (FD_ISSET(fd, &efds)) return -WSAECONNREFUSED;
+  return 1;
+}
+
+/* Map WSAENOTCONN from send()/recv(): -1 (retry) while the connect is still
+ * pending or has just completed, -2 - error once it failed. */
+static int32_t devtools_notconn_result(SOCKET fd) {
+  int st = devtools_connect_state(fd);
+  if (st >= 0) return -1;
+  return -2 + st;
+}
+
 MOONBIT_FFI_EXPORT int32_t devtools_tcp_write(int32_t fd, moonbit_bytes_t buf, int32_t offset, int32_t len) {
   if (fd < 0 || !buf || offset < 0 || len < 0) return -2;
   if (len == 0) return 0;
   int n = send((SOCKET)fd, (const char *)buf + offset, len, 0);
   if (n >= 0) return (int32_t)n;
   int err = WSAGetLastError();
-  if (err == WSAEWOULDBLOCK || err == WSAENOTCONN) return -1;
+  if (err == WSAEWOULDBLOCK) return -1;
+  if (err == WSAENOTCONN) return devtools_notconn_result((SOCKET)fd);
   return -2 - err;
 }
 
@@ -130,6 +171,7 @@ MOONBIT_FFI_EXPORT int32_t devtools_tcp_read(int32_t fd, moonbit_bytes_t out, in
   if (n == 0) return 0;
   int err = WSAGetLastError();
   if (err == WSAEWOULDBLOCK) return -1;
+  if (err == WSAENOTCONN) return devtools_notconn_result((SOCKET)fd);
   return -2 - err;
 }
 
@@ -261,8 +303,9 @@ MOONBIT_FFI_EXPORT int32_t devtools_tcp_write(int32_t fd, moonbit_bytes_t buf, i
   if (e == ENOTCONN) {
     int so_err = 0;
     socklen_t slen = (socklen_t)sizeof(so_err);
-    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_err, &slen) == 0 && so_err == 0) {
-      return -1;
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_err, &slen) == 0) {
+      if (so_err == 0) return -1;
+      return -2 - so_err;
     }
   }
   return -2 - e;
@@ -274,7 +317,16 @@ MOONBIT_FFI_EXPORT int32_t devtools_tcp_read(int32_t fd, moonbit_bytes_t out, in
   if (n > 0) return (int32_t)n;
   if (n == 0) return 0;
   int e = errno;
-  if (e == EAGAIN || e == EWOULDBLOCK || e == ENOTCONN) return -1;
+  if (e == EAGAIN || e == EWOULDBLOCK) return -1;
+  if (e == ENOTCONN) {
+    /* Pending non-blocking connect: retry; a failed one reports SO_ERROR. */
+    int so_err = 0;
+    socklen_t slen = (socklen_t)sizeof(so_err);
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_err, &slen) == 0) {
+      if (so_err == 0) return -1;
+      return -2 - so_err;
+    }
+  }
   return -2 - e;
 }
 

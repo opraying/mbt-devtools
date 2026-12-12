@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.10
+
+- Fix: `Rpc/native_tcp.c` no longer maps `WSAENOTCONN` from `send()` / `recv()` to "would block" unconditionally on Windows. Winsock reports `WSAENOTCONN` both while a non-blocking `connect()` is pending and after it failed, so a refused connect polled forever; the state is now resolved with a zero-timeout `select()` (writefds / exceptfds) plus `SO_ERROR`, and a failed connect surfaces as an error. POSIX `read` / `write` likewise return the `SO_ERROR` code instead of retrying on `ENOTCONN` after a failed connect.
+- Test: `Rpc/tcp_native_wbtest.mbt` (native) covers a refused connect and a loopback connect / write / read.
+
 ## 0.2.9
 
 - Feat: Effect UI inspector timeline. New `EffectUiEntrySnapshot {seq, path, kind, detail, model_json}` + `effect_ui_entries_json` serializer; `UiHostDevtools` gains `effect_ui_entries~` / `effect_ui_restore~` providers (setters for late attach). Extended RPCs `"GetEffectUiEntries"` (last 1024 entries, redacted models, absolute seqs) and `"EffectUiTimeTravel"` (`{seq}` -> restore callback -> frame sync) serve the inspector Messages list, per-entry model diffs, and time travel over both `RpcPipes` and `WsDevtoolsServer`.

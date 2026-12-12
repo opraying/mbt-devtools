@@ -9,7 +9,11 @@ supported_targets = "native+js"
 
 options(
   "native-stub": [ "native_tcp.c" ],
-  targets: { "tcp_native.mbt": [ "native" ], "tcp_js.mbt": [ "js" ] },
+  targets: {
+    "tcp_native.mbt": [ "native" ],
+    "tcp_js.mbt": [ "js" ],
+    "tcp_native_wbtest.mbt": [ "native" ],
+  },
 )
 
 warnings = "-implicit_impl_as_method-missing_priv-unused_constructor-unused_field"
