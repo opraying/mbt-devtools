@@ -954,7 +954,7 @@ test "WsDevtoolsServer single-flight caches Capture and WatchTrees across multip
   kernel.insert_before(kernel.root_id(), root)
   kernel.flush()
 
-  let sf : CountingServeFrames = { seq: 0UL, captures: 0 }
+  let sf : CountingServeFrames = { seq: 0UL, captures: 0, }
   let agent = @devtools.UiHostDevtools::new(
     kernel,
     app_id="dev.holt.singleflight",
@@ -1368,11 +1368,7 @@ test "WsDevtoolsServer credit backpressure, full input injection, and env overri
   assert_eq(focused.val, true)
 
   let r_text = ws_ext_call_json(
-    server,
-    ctrl,
-    "in-3",
-    "RemoteControl",
-    "{\"action\":\"text_input\",\"text\":\"hello\",\"dx\":1}",
+    server, ctrl, "in-3", "RemoteControl", "{\"action\":\"text_input\",\"text\":\"hello\",\"dx\":1}",
   )
   assert_true(r_text.contains("\"ok\":true"))
   assert_eq(edited.val, "hello")
@@ -1384,11 +1380,7 @@ test "WsDevtoolsServer credit backpressure, full input injection, and env overri
 
   // Override environment -> sets reduce_motion + device_hub + pushes EnvironmentChanged
   let r_env = ws_ext_call_json(
-    server,
-    ctrl,
-    "env-1",
-    "OverrideEnvironment",
-    "{\"color_scheme\":\"dark\",\"reduce_motion\":true,\"layout_direction\":\"rtl\",\"safe_area_top\":44}",
+    server, ctrl, "env-1", "OverrideEnvironment", "{\"color_scheme\":\"dark\",\"reduce_motion\":true,\"layout_direction\":\"rtl\",\"safe_area_top\":44}",
   )
   assert_true(r_env.contains("\"color_scheme\":\"dark\""))
   assert_true(r_env.contains("\"reduce_motion\":true"))
@@ -1404,11 +1396,7 @@ test "WsDevtoolsServer credit backpressure, full input injection, and env overri
 
   // Refill watcher credits -> should drain coalesced FrameInvalidated
   let _ = ws_ext_call_json(
-    server,
-    watcher,
-    "ack-1",
-    "PushAck",
-    "{\"credits\":4,\"last_frame\":2}",
+    server, watcher, "ack-1", "PushAck", "{\"credits\":4,\"last_frame\":2}",
   )
   let mut saw_coalesced = false
   let mut spins = 0
@@ -1420,7 +1408,8 @@ test "WsDevtoolsServer credit backpressure, full input injection, and env overri
         Ok(@rpc.RpcWireMessage::Request(req)) =>
           if req.is_notification && req.tag == "FrameInvalidated" {
             let body = @utf8.decode_lossy(req.payload[:])
-            if body.contains("\"frame\":5") || body.contains("\"reason\":\"coalesced\"") {
+            if body.contains("\"frame\":5") ||
+              body.contains("\"reason\":\"coalesced\"") {
               saw_coalesced = true
             }
           }

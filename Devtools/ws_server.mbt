@@ -611,7 +611,9 @@ fn[Node] WsDevtoolsServer::frame_invalidated_payload_json(
   let (sid, ssz, sseed) = iosurface_stats_snapshot()
   let obj : Map[String, Json] = Map([])
   obj["frame"] = Json::number(self.agent.frame_seq.to_double())
-  obj["nodes"] = Json::number(self.agent.latest_telemetry.node_count.to_double())
+  obj["nodes"] = Json::number(
+    self.agent.latest_telemetry.node_count.to_double(),
+  )
   obj["iosurface_id"] = Json::string(sid)
   obj["iosurface_size"] = Json::string(ssz)
   obj["iosurface_seed"] = Json::string(sseed)

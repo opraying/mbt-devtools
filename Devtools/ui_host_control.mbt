@@ -640,11 +640,7 @@ fn json_str_or(
 }
 
 ///|
-fn json_bool_or(
-  obj : Map[String, Json],
-  key : String,
-  fallback : Bool,
-) -> Bool {
+fn json_bool_or(obj : Map[String, Json], key : String, fallback : Bool) -> Bool {
   match obj.get(key) {
     Some(True) => true
     Some(False) => false
@@ -1058,6 +1054,7 @@ fn[Node] build_node_styles_json(
 }
 
 ///|
+
 ///|
 fn[Node] resolve_interactive_ancestor(
   kernel : @UiHost.UiHostSession[Node],
@@ -1112,10 +1109,7 @@ fn[Node] resolve_scroll_ancestor(
   let mut depth = 0
   while cur > 0 && cur != root_id && depth < 128 {
     match kernel.get_node(cur) {
-      Some(live) =>
-        if live.kind == Scroll {
-          return cur
-        }
+      Some(live) => if live.kind == Scroll { return cur }
       None => ()
     }
     match kernel.parent_of(cur) {
@@ -1440,7 +1434,12 @@ pub fn[Node] UiHostDevtools::handle_extended_unary(
             self.kernel.emit_node_event(target, zoom_ev)
             self.kernel.flush()
             self.sync_frame(self.frame_seq + 1L)
-            (true, target, self.tape_len, "zoomed point (\{x}, \{y}) -> #\{target}")
+            (
+              true,
+              target,
+              self.tape_len,
+              "zoomed point (\{x}, \{y}) -> #\{target}",
+            )
           } else {
             (false, 0, self.tape_len, "no hit at (\{x}, \{y})")
           }
@@ -1465,10 +1464,18 @@ pub fn[Node] UiHostDevtools::handle_extended_unary(
               vy: 0.0,
               active_touches: 1,
             }
-            self.kernel.emit_node_event(target, @UiHostCore.HostEvent::Pan(phase, gesture))
+            self.kernel.emit_node_event(
+              target,
+              @UiHostCore.HostEvent::Pan(phase, gesture),
+            )
             self.kernel.flush()
             self.sync_frame(self.frame_seq + 1L)
-            (true, target, self.tape_len, "panned point (\{x}, \{y}) -> #\{target}")
+            (
+              true,
+              target,
+              self.tape_len,
+              "panned point (\{x}, \{y}) -> #\{target}",
+            )
           } else {
             (false, 0, self.tape_len, "no hit at (\{x}, \{y})")
           }
@@ -1509,7 +1516,8 @@ pub fn[Node] UiHostDevtools::handle_extended_unary(
           (true, 0, n, "tape replayed (\{n} steps)")
         }
         "key_down" => {
-          let target = if node_id > 0 && self.kernel.get_node(node_id) is Some(_) {
+          let target = if node_id > 0 &&
+            self.kernel.get_node(node_id) is Some(_) {
             node_id
           } else if self.focused_node_id > 0 &&
             self.kernel.get_node(self.focused_node_id) is Some(_) {
@@ -1575,7 +1583,8 @@ pub fn[Node] UiHostDevtools::handle_extended_unary(
           }
         }
         "text_input" => {
-          let target = if node_id > 0 && self.kernel.get_node(node_id) is Some(_) {
+          let target = if node_id > 0 &&
+            self.kernel.get_node(node_id) is Some(_) {
             node_id
           } else if self.focused_node_id > 0 &&
             self.kernel.get_node(self.focused_node_id) is Some(_) {
@@ -1659,9 +1668,7 @@ pub fn[Node] UiHostDevtools::handle_extended_unary(
       Some(encode_extended_json_exit(self.tree_diff_json(kind, since_frame)))
     }
     "SubscribeTopics" =>
-      Some(
-        encode_extended_json_exit("{\"ok\":true,\"subscribed\":true}"),
-      )
+      Some(encode_extended_json_exit("{\"ok\":true,\"subscribed\":true}"))
     "PushAck" => Some(encode_extended_json_exit("{\"ok\":true}"))
     "GetEnvironment" =>
       Some(
@@ -1723,7 +1730,7 @@ pub fn[Node] UiHostDevtools::handle_extended_unary(
             }),
           )
           changes.push(
-            Accessibility({ ..cur_dev.accessibility, reduce_motion }),
+            Accessibility({ ..cur_dev.accessibility, reduce_motion, }),
           )
           hub.apply_all(changes)
         }

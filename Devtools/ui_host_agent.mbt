@@ -66,7 +66,12 @@ pub impl[Node] NodeFrames for KernelNodeFrames[Node] with fn hit_test(
     let ay = oy + f.map_or(0.0, fn(r) { r.y })
     let w = f.map_or(0.0, fn(r) { r.w })
     let h = f.map_or(0.0, fn(r) { r.h })
-    let inside = w > 0.0 && h > 0.0 && x >= ax && x < ax + w && y >= ay && y < ay + h
+    let inside = w > 0.0 &&
+      h > 0.0 &&
+      x >= ax &&
+      x < ax + w &&
+      y >= ay &&
+      y < ay + h
     if id != root_id && inside && depth >= best_depth {
       best_id = id
       best_depth = depth

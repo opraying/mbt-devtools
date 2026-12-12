@@ -48,7 +48,10 @@ pub(all) struct DiscoveredApp {
 }
 
 ///|
-fn platform_to_discovery_flags(platform : String, supports_push : Bool) -> Int32 {
+fn platform_to_discovery_flags(
+  platform : String,
+  supports_push : Bool,
+) -> Int32 {
   let norm = platform.trim().to_owned().to_lower()
   let mut flags = match norm {
     "macos" | "mac" => DISCOVERY_FLAG_MACOS
@@ -110,7 +113,13 @@ pub fn encode_discovery_beacon(
   out.push(DISCOVERY_VERSION.to_byte())
   let flags = platform_to_discovery_flags(platform, supports_push)
   out.push((flags & 0xff).to_byte())
-  let clamped_port = if port < 0 { 0 } else if port > 65535 { 65535 } else { port }
+  let clamped_port = if port < 0 {
+    0
+  } else if port > 65535 {
+    65535
+  } else {
+    port
+  }
   out.push((clamped_port & 0xff).to_byte())
   out.push(((clamped_port >> 8) & 0xff).to_byte())
   push_capped_utf8(out, name)
@@ -172,7 +181,9 @@ pub fn decode_discovery_beacon(
       let path_len = data[plat_start + plat_len].to_int()
       let path_start = plat_start + plat_len + 1
       if path_start + path_len <= n {
-        let ext_path = @utf8.decode_lossy(data[path_start:path_start + path_len])
+        let ext_path = @utf8.decode_lossy(
+          data[path_start:path_start + path_len],
+        )
         if ext_path != "" {
           ws_path = ext_path
         }
@@ -330,7 +341,7 @@ pub fn DiscoveryBrowser::poll(self : DiscoveryBrowser, now_ms : Double) -> Bool 
                 }
               None => app.host
             }
-            let merged : DiscoveredApp = { ..app, host: resolved_host }
+            let merged : DiscoveredApp = { ..app, host: resolved_host, }
             match self.sessions.get(key) {
               Some(prev) =>
                 if prev.title != merged.title ||
