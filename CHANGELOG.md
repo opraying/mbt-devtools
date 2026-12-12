@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.14] - 2026-12-12
+
+_Milestone m0: pin-update._
+
 ## [0.2.13] - 2026-12-12
 
 _Milestone m0: pin-update, unpublished._
@@ -75,4 +79,5 @@ _Milestone m0: pin-update, unpublished._
   - `Rpc`: portable RPC framing, byte transport, and RFC 6455 WebSocket framing
   - `Dials`: live parameter Dials store, schema, and presets
   - `Devtools`: DevTools Hub/Agent, `UiHostSession` tree/box snapshots (`collect_kernel_node_boxes`), Reactive/Effect-UI inspectors, and CDP/diagnostics traits
+
 

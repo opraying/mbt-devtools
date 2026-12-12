@@ -3,7 +3,7 @@
 
 name = "opraying/devtools"
 
-version = "0.2.13"
+version = "0.2.14"
 
 repository = "https://github.com/opraying/mbt-devtools"
 
@@ -31,5 +31,5 @@ import {
   "opraying/host-value@0.3.0",
   "opraying/reactive@0.1.7",
   "opraying/fabric@0.5.25",
-  "opraying/ui-host@0.1.67",
+  "opraying/ui-host@0.1.68",
 }
