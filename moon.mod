@@ -3,7 +3,7 @@
 
 name = "opraying/devtools"
 
-version = "0.2.14"
+version = "0.2.15"
 
 repository = "https://github.com/opraying/mbt-devtools"
 
@@ -29,7 +29,7 @@ description = "Portable MoonBit SchemaBinary encoding, bidirectional RPC transpo
 
 import {
   "opraying/host-value@0.3.0",
-  "opraying/reactive@0.1.7",
-  "opraying/fabric@0.5.25",
-  "opraying/ui-host@0.1.68",
+  "opraying/reactive@0.1.8",
+  "opraying/fabric@0.5.26",
+  "opraying/ui-host@0.1.69",
 }
