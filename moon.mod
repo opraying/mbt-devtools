@@ -28,8 +28,8 @@ supported_targets = "native+js"
 description = "Portable MoonBit SchemaBinary encoding, bidirectional RPC transport/framing, live Dials store, and UiHostSession-based DevTools hub/agent/inspectors (native+js)."
 
 import {
-  "opraying/host-value@0.2.0",
-  "opraying/reactive@0.1.6",
-  "opraying/fabric@0.5.24",
-  "opraying/ui-host@0.1.43",
+  "opraying/host-value@0.3.0",
+  "opraying/reactive@0.1.7",
+  "opraying/fabric@0.5.25",
+  "opraying/ui-host@0.1.67",
 }
