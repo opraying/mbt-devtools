@@ -188,7 +188,25 @@ struct WsDevtoolsPeer {
   parser : @rpc.FrameParser
   outbound : OutboundWriteQueue
   mut path : String
+  mut push_subscribed : Bool
   mut closed : Bool
+}
+
+///|
+fn iosurface_stats_snapshot() -> (String, String, String) {
+  let entries = protocol_stats_sample().entries
+  let mut sid = ""
+  let mut ssz = ""
+  let mut sseed = ""
+  for pair in entries {
+    match pair.0 {
+      "iosurface_id" => sid = pair.1
+      "iosurface_size" => ssz = pair.1
+      "iosurface_seed" => sseed = pair.1
+      _ => ()
+    }
+  }
+  (sid, ssz, sseed)
 }
 
 ///|
@@ -199,6 +217,8 @@ pub struct WsDevtoolsServer[Node] {
   agent : UiHostDevtools[Node]
   listener : @rpc.TcpListener
   mut peers : Array[WsDevtoolsPeer]
+  mut last_broadcast_frame : Int64
+  mut last_broadcast_iosurface_seed : String
 }
 
 ///|
@@ -211,7 +231,14 @@ pub fn[Node] WsDevtoolsServer::bind(
     Err(e) => return Err(e)
     Ok(l) => l
   }
-  Ok({ agent, listener, peers: [], })
+  let (_, _, sseed) = iosurface_stats_snapshot()
+  Ok({
+    agent,
+    listener,
+    peers: [],
+    last_broadcast_frame: agent.frame_seq,
+    last_broadcast_iosurface_seed: sseed,
+  })
 }
 
 ///|
@@ -274,6 +301,7 @@ pub fn[Node] WsDevtoolsServer::poll(self : WsDevtoolsServer[Node]) -> Int32 {
               parser: @rpc.FrameParser::default(),
               outbound: OutboundWriteQueue::new(),
               path: "/",
+              push_subscribed: false,
               closed: false,
             })
           Err(_) => stream.close()
@@ -292,10 +320,12 @@ pub fn[Node] WsDevtoolsServer::poll(self : WsDevtoolsServer[Node]) -> Int32 {
             Ok(Some((c, upg))) => {
               p.conn = Some(c)
               p.path = upg.path
+              p.push_subscribed = upg.path.contains("push=1")
               p.handshake = None
             }
             Ok(None) => ()
             Err(_) => {
+              hs.cancel()
               p.handshake = None
               p.closed = true
             }
@@ -320,6 +350,7 @@ pub fn[Node] WsDevtoolsServer::poll(self : WsDevtoolsServer[Node]) -> Int32 {
               Empty => break
               Eof => {
                 c.close()
+                c.abort()
                 p.closed = true
               }
               Data(chunk) =>
@@ -332,6 +363,13 @@ pub fn[Node] WsDevtoolsServer::poll(self : WsDevtoolsServer[Node]) -> Int32 {
                     let mut k = 0
                     while k < frames.length() {
                       let frame = frames[k]
+                      match @rpc.RpcWireMessage::decode(frame) {
+                        Ok(@rpc.RpcWireMessage::Request(req)) =>
+                          if req.tag == "SubscribePush" {
+                            p.push_subscribed = true
+                          }
+                        _ => ()
+                      }
                       match
                         @rpc.SchemaWireHandler::handle_wire_frame(
                           self.agent.hub,
@@ -378,7 +416,94 @@ pub fn[Node] WsDevtoolsServer::poll(self : WsDevtoolsServer[Node]) -> Int32 {
     j = j + 1
   }
   self.peers = kept
+  let mut has_push_peer = false
+  for p in self.peers {
+    if p.push_subscribed {
+      has_push_peer = true
+      break
+    }
+  }
+  if has_push_peer {
+    let (_, _, cur_seed) = iosurface_stats_snapshot()
+    if self.agent.frame_seq != self.last_broadcast_frame ||
+      cur_seed != self.last_broadcast_iosurface_seed {
+      ignore(self.broadcast_frame_invalidated(reason="sync"))
+    }
+  }
   processed
+}
+
+///|
+/// Broadcast one SchemaBinary notification wire frame (`is_notification=true`)
+/// to every push-subscribed peer with outbound queue backpressure (< 512 KB).
+pub fn[Node] WsDevtoolsServer::broadcast_notification(
+  self : WsDevtoolsServer[Node],
+  tag : String,
+  payload_json : String,
+) -> Int32 {
+  if self.peers.is_empty() {
+    return 0
+  }
+  let msg : @rpc.RpcWireMessage = @rpc.RpcWireMessage::Request({
+    id: @rpc.RpcRequestId::Number(0.0),
+    tag,
+    payload: @utf8.encode(payload_json),
+    headers: [],
+    is_notification: true,
+    trace_id: None,
+    span_id: None,
+    sampled: None,
+  })
+  let wire_bytes = match msg.encode() {
+    Ok(b) => b
+    Err(_) => return 0
+  }
+  let mut sent = 0
+  let mut i = 0
+  while i < self.peers.length() {
+    let p = self.peers[i]
+    if !p.closed && p.push_subscribed {
+      match p.conn {
+        Some(c) =>
+          if p.outbound.pending_bytes() < 524288 {
+            p.outbound.push(@rpc.ws_encode_binary_frame(c, wire_bytes))
+            match p.outbound.drain(c) {
+              Ok(_) => sent = sent + 1
+              Err(_) => {
+                c.abort()
+                p.closed = true
+              }
+            }
+          }
+        None => ()
+      }
+    }
+    i = i + 1
+  }
+  sent
+}
+
+///|
+/// Push a lightweight `FrameInvalidated` notification carrying the current
+/// `frame_seq`, `nodes`, and latest `IOSurface` metadata to all connected peers.
+pub fn[Node] WsDevtoolsServer::broadcast_frame_invalidated(
+  self : WsDevtoolsServer[Node],
+  reason~ : String = "flush",
+) -> Int32 {
+  let (sid, ssz, sseed) = iosurface_stats_snapshot()
+  let obj : Map[String, Json] = Map([])
+  obj["frame"] = Json::number(self.agent.frame_seq.to_double())
+  obj["nodes"] = Json::number(self.agent.latest_telemetry.node_count.to_double())
+  obj["iosurface_id"] = Json::string(sid)
+  obj["iosurface_size"] = Json::string(ssz)
+  obj["iosurface_seed"] = Json::string(sseed)
+  obj["reason"] = Json::string(reason)
+  self.last_broadcast_frame = self.agent.frame_seq
+  self.last_broadcast_iosurface_seed = sseed
+  self.broadcast_notification(
+    "FrameInvalidated",
+    Json::object(obj).stringify(),
+  )
 }
 
 ///|
@@ -392,7 +517,10 @@ pub fn[Node] WsDevtoolsServer::close(self : WsDevtoolsServer[Node]) -> Unit {
       None => ()
     }
     match p.conn {
-      Some(c) => c.close()
+      Some(c) => {
+        c.close()
+        c.abort()
+      }
       None => ()
     }
     p.closed = true
@@ -453,6 +581,7 @@ pub fn WsDevtoolsClient::poll_connect(
     Some(hs) =>
       match hs.poll() {
         Err(e) => {
+          hs.cancel()
           self.handshake = None
           Err(e)
         }
@@ -557,6 +686,7 @@ pub fn WsDevtoolsClient::close(self : WsDevtoolsClient) -> Unit {
   match self.conn {
     Some(c) => {
       c.close()
+      c.abort()
       self.conn = None
     }
     None => ()

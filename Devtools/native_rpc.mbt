@@ -32,6 +32,12 @@ struct NativeServeBind {
   /// Last published kernel-tree frame (chunk `frame` for guest tree kinds
   /// such as `"effect-ui"` that have no box source of their own).
   mut trees_frame : Int32
+  /// Current presented frame sequence matching `serve_frames` / `frames`.
+  mut capture_seq : UInt64
+  /// Single-flight encoded chunk cache keyed by `"{format}:{chunk_size}"`.
+  capture_chunk_cache : Map[String, (UInt64, Array[Bytes])]
+  /// Single-flight encoded tree chunk cache keyed by `kind`.
+  trees_chunk_cache : Map[String, (Int32, Array[Bytes])]
 }
 
 ///|
@@ -44,6 +50,9 @@ let native_serve_bind : NativeServeBind = {
   dbg_target: 0L,
   effect_ui: None,
   trees_frame: 0,
+  capture_seq: 0UL,
+  capture_chunk_cache: Map([]),
+  trees_chunk_cache: Map([]),
 }
 
 ///|
@@ -64,6 +73,9 @@ pub fn bind_native_serve(
   native_serve_bind.trees = Some(trees)
   native_serve_bind.dbg_target = dbg_target
   native_serve_bind.effect_ui = effect_ui
+  native_serve_bind.capture_seq = 0UL
+  native_serve_bind.capture_chunk_cache.clear()
+  native_serve_bind.trees_chunk_cache.clear()
 }
 
 ///|
@@ -76,6 +88,9 @@ pub fn unbind_native_serve() -> Unit {
   native_serve_bind.dbg_target = 0L
   native_serve_bind.effect_ui = None
   native_serve_bind.trees_frame = 0
+  native_serve_bind.capture_seq = 0UL
+  native_serve_bind.capture_chunk_cache.clear()
+  native_serve_bind.trees_chunk_cache.clear()
   schema_stream_clear()
 }
 
@@ -87,6 +102,7 @@ pub fn native_trees_publish(
   draw : TreeSnapshotMem,
 ) -> Unit {
   native_serve_bind.trees_frame = layout.frame.to_int()
+  native_serve_bind.trees_chunk_cache.clear()
   match native_serve_bind.trees {
     None => ()
     Some(t) => t.publish(target, layout, draw)
@@ -96,18 +112,16 @@ pub fn native_trees_publish(
 ///|
 /// Present once per display frame (AppKit ServeFrameSource or FakeFrames).
 pub fn native_frames_present() -> Unit {
-  match native_serve_bind.serve_frames {
-    Some(sf) => {
-      let _ = sf.present()
-    }
+  let next_seq = match native_serve_bind.serve_frames {
+    Some(sf) => sf.present()
     None =>
       match native_serve_bind.frames {
-        None => ()
-        Some(f) => {
-          let _ = f.present()
-        }
+        None => native_serve_bind.capture_seq
+        Some(f) => f.present()
       }
   }
+  native_serve_bind.capture_seq = next_seq
+  native_serve_bind.capture_chunk_cache.clear()
 }
 
 ///|
@@ -168,7 +182,7 @@ fn native_chunk_then_exit(
   chunk_layout : @rpc.SchemaBinaryLayout,
   items : Array[@rpc.SchemaBinaryValue],
 ) -> Result[Array[Bytes], String] {
-  let replies : Array[Bytes] = []
+  let encoded : Array[Bytes] = []
   if items.length() > 0 {
     let values = match
       @rpc.schema_binary_encode_layout(
@@ -178,13 +192,28 @@ fn native_chunk_then_exit(
       Err(e) => return Err("chunk encode: \{e}")
       Ok(b) => b
     }
+    encoded.push(values)
+  }
+  wrap_cached_chunks_then_exit(req_id, encoded)
+}
+
+///|
+fn wrap_cached_chunks_then_exit(
+  req_id : @rpc.RpcRequestId,
+  encoded_chunks : Array[Bytes],
+) -> Result[Array[Bytes], String] {
+  let replies : Array[Bytes] = []
+  let mut i = 0
+  while i < encoded_chunks.length() {
     let chunk_msg : @rpc.RpcWireMessage = @rpc.RpcWireMessage::Chunk(
-      req_id, values,
+      req_id,
+      encoded_chunks[i],
     )
     match chunk_msg.encode() {
       Err(e) => return Err(e)
       Ok(b) => replies.push(b)
     }
+    i = i + 1
   }
   let hole = match native_void_exit_hole() {
     Err(e) => return Err(e)
@@ -425,31 +454,62 @@ fn native_capture_replies(
   req_id : @rpc.RpcRequestId,
   payload : Bytes,
 ) -> Result[Array[Bytes], String] {
-  let format = match
+  let (format, chunk_size) = match
     @rpc.schema_binary_decode_layout(screenshot_request(), payload) {
-    Ok(@rpc.SchemaBinaryValue::Rec(pairs)) =>
-      match @rpc.schema_binary_rec_get(pairs, native_fid("format")) {
+    Ok(@rpc.SchemaBinaryValue::Rec(pairs)) => {
+      let fmt = match @rpc.schema_binary_rec_get(pairs, native_fid("format")) {
         Some(@rpc.SchemaBinaryValue::Str(s)) => s
         _ => native_image_rgba
       }
-    _ => native_image_rgba
-  }
-  let chunk_size = match
-    @rpc.schema_binary_decode_layout(screenshot_request(), payload) {
-    Ok(@rpc.SchemaBinaryValue::Rec(pairs)) =>
-      match @rpc.schema_binary_rec_get(pairs, native_fid("chunkSize")) {
+      let cs = match
+        @rpc.schema_binary_rec_get(pairs, native_fid("chunkSize")) {
         Some(@rpc.SchemaBinaryValue::Int(n)) => if n > 0 { n } else { 65536 }
         _ => 65536
       }
-    _ => 65536
+      (fmt, cs)
+    }
+    _ => (native_image_rgba, 65536)
   }
   let target = Some(1L)
-  let captured = match native_serve_bind.serve_frames {
-    Some(sf) =>
-      match sf.capture(target, format) {
+  match native_serve_bind.serve_frames {
+    Some(sf) => {
+      let cache_key = "\{format}:\{chunk_size}"
+      match native_serve_bind.capture_chunk_cache.get(cache_key) {
+        Some((seq, cached_chunks)) =>
+          if seq == native_serve_bind.capture_seq {
+            return wrap_cached_chunks_then_exit(req_id, cached_chunks)
+          }
+        None => ()
+      }
+      let captured = match sf.capture(target, format) {
         Err(e) => return Err(e)
         Ok(f) => f
       }
+      let chunks = image_chunks(captured, chunk_size)
+      let items : Array[@rpc.SchemaBinaryValue] = []
+      let mut i = 0
+      while i < chunks.length() {
+        items.push(native_encode_shot_chunk(chunks[i]))
+        i = i + 1
+      }
+      let encoded_chunks : Array[Bytes] = []
+      if items.length() > 0 {
+        let values = match
+          @rpc.schema_binary_encode_layout(
+            screenshot_capture_chunk(),
+            @rpc.SchemaBinaryValue::Arr(items),
+          ) {
+          Err(e) => return Err("chunk encode: \{e}")
+          Ok(b) => b
+        }
+        encoded_chunks.push(values)
+      }
+      native_serve_bind.capture_chunk_cache[cache_key] = (
+        native_serve_bind.capture_seq,
+        encoded_chunks,
+      )
+      return wrap_cached_chunks_then_exit(req_id, encoded_chunks)
+    }
     None => {
       let frames = match native_serve_bind.frames {
         None => return Err("Capture: no frames")
@@ -474,14 +534,6 @@ fn native_capture_replies(
       }
     }
   }
-  let chunks = image_chunks(captured, chunk_size)
-  let items : Array[@rpc.SchemaBinaryValue] = []
-  let mut i = 0
-  while i < chunks.length() {
-    items.push(native_encode_shot_chunk(chunks[i]))
-    i = i + 1
-  }
-  native_chunk_then_exit(req_id, screenshot_capture_chunk(), items)
 }
 
 ///|
@@ -656,6 +708,13 @@ fn native_watch_trees_replies(
       Some(s) => (s.frame.to_int(), s.rows, None)
     }
   }
+  match native_serve_bind.trees_chunk_cache.get(kind) {
+    Some((cached_frame, cached_chunks)) =>
+      if cached_frame == frame {
+        return wrap_cached_chunks_then_exit(req_id, cached_chunks)
+      }
+    None => ()
+  }
   let total = rows.length()
   let chunk_limit = 256
   if total <= chunk_limit {
@@ -686,9 +745,19 @@ fn native_watch_trees_replies(
       (native_fid("total"), @rpc.SchemaBinaryValue::Int(total)),
       (native_fid("nodes"), @rpc.SchemaBinaryValue::Arr(nodes)),
     ])
-    return native_chunk_then_exit(req_id, trees_watch_trees_chunk(), [chunk])
+    let values = match
+      @rpc.schema_binary_encode_layout(
+        trees_watch_trees_chunk(),
+        @rpc.SchemaBinaryValue::Arr([chunk]),
+      ) {
+      Err(e) => return Err("chunk encode: \{e}")
+      Ok(b) => b
+    }
+    let encoded_chunks = [values]
+    native_serve_bind.trees_chunk_cache[kind] = (frame, encoded_chunks)
+    return wrap_cached_chunks_then_exit(req_id, encoded_chunks)
   }
-  let replies : Array[Bytes] = []
+  let encoded_chunks : Array[Bytes] = []
   let mut start = 0
   while start < total {
     let end = if start + chunk_limit < total {
@@ -731,24 +800,11 @@ fn native_watch_trees_replies(
       Err(e) => return Err("chunk encode: \{e}")
       Ok(b) => b
     }
-    let chunk_msg : @rpc.RpcWireMessage = @rpc.RpcWireMessage::Chunk(
-      req_id, values,
-    )
-    match chunk_msg.encode() {
-      Err(e) => return Err(e)
-      Ok(b) => replies.push(b)
-    }
+    encoded_chunks.push(values)
     start = end
   }
-  let hole = match native_void_exit_hole() {
-    Err(e) => return Err(e)
-    Ok(b) => b
-  }
-  match native_exit_msg(req_id, hole) {
-    Err(e) => return Err(e)
-    Ok(b) => replies.push(b)
-  }
-  Ok(replies)
+  native_serve_bind.trees_chunk_cache[kind] = (frame, encoded_chunks)
+  wrap_cached_chunks_then_exit(req_id, encoded_chunks)
 }
 
 ///|

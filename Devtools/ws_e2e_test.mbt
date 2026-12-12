@@ -857,3 +857,305 @@ test "WsDevtoolsServer serves RunCraftAudit, GetTelemetry, StepFrame, and Remote
   server.close()
   kernel.dispose()
 }
+
+///|
+priv struct CountingServeFrames {
+  mut seq : UInt64
+  mut captures : Int32
+}
+
+///|
+impl @devtools.ServeFrameSource for CountingServeFrames with fn present(self) {
+  self.seq = self.seq + 1UL
+  self.seq
+}
+
+///|
+impl @devtools.ServeFrameSource for CountingServeFrames with fn capture(
+  self,
+  _target,
+  format,
+) {
+  self.captures = self.captures + 1
+  Ok({
+    seq: self.seq,
+    width: 2,
+    height: 1,
+    scale: 1.0,
+    format,
+    bytes: b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR",
+  })
+}
+
+///|
+fn[Node] ws_connect_helper(
+  server : @devtools.WsDevtoolsServer[Node],
+  path~ : String = "/devtools",
+) -> @devtools.WsDevtoolsClient {
+  let client = @devtools.WsDevtoolsClient::connect(
+    port=server.local_port(),
+    path~,
+  ).unwrap()
+  let mut connected = false
+  let mut spins = 0
+  while !connected && spins < 500 {
+    spins = spins + 1
+    let _ = server.poll()
+    connected = client.poll_connect().unwrap()
+  }
+  if !connected {
+    abort("ws_connect_helper timeout")
+  }
+  client
+}
+
+///|
+fn[Node] ws_ext_call_json(
+  server : @devtools.WsDevtoolsServer[Node],
+  client : @devtools.WsDevtoolsClient,
+  req_id : String,
+  tag : String,
+  json_body : String,
+) -> String {
+  let payload = @rpc.schema_binary_encode_layout(
+    @devtools.diagnostics_query_request(),
+    @rpc.SchemaBinaryValue::Str(json_body),
+  ).unwrap()
+  let replies = ws_call_until_exit(server, client, req_id, tag, payload).unwrap()
+  let mut i = 0
+  while i < replies.length() {
+    match replies[i] {
+      @rpc.RpcWireMessage::Exit(_, hole) =>
+        match
+          @rpc.schema_binary_decode_layout(
+            @devtools.diagnostics_snapshot_exit(),
+            hole,
+          ) {
+          Ok(@rpc.SchemaBinaryValue::ExitOk(@rpc.SchemaBinaryValue::Str(s))) =>
+            return s
+          _ => return ""
+        }
+      _ => ()
+    }
+    i = i + 1
+  }
+  ""
+}
+
+///|
+test "WsDevtoolsServer single-flight caches Capture and WatchTrees across multiple clients" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=240.0,
+  )
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  let root = kernel.create_node(VStack)
+  kernel.set_class(root, "w-[320px] h-[240px]")
+  kernel.insert_before(kernel.root_id(), root)
+  kernel.flush()
+
+  let sf : CountingServeFrames = { seq: 0UL, captures: 0 }
+  let agent = @devtools.UiHostDevtools::new(
+    kernel,
+    app_id="dev.holt.singleflight",
+    app_name="SingleFlight",
+    platform="macos",
+    serve_frames=Some(sf),
+  )
+  agent.sync_frame(1L)
+
+  let server = @devtools.WsDevtoolsServer::bind(agent, port=0).unwrap()
+  let c1 = ws_connect_helper(server)
+  let c2 = ws_connect_helper(server)
+  let c3 = ws_connect_helper(server)
+
+  let cap_payload = @rpc.schema_binary_encode_layout(
+    @devtools.screenshot_request(),
+    @rpc.SchemaBinaryValue::Rec([
+      (@devtools.native_fid("format"), @rpc.SchemaBinaryValue::Str("png")),
+      (@devtools.native_fid("chunkSize"), @rpc.SchemaBinaryValue::Int(65536)),
+    ]),
+  ).unwrap()
+  let watch_payload = @rpc.schema_binary_encode_layout(
+    @devtools.watch_trees_request(),
+    @rpc.SchemaBinaryValue::Rec([
+      (@devtools.native_fid("kind"), @rpc.SchemaBinaryValue::Str("layout")),
+    ]),
+  ).unwrap()
+
+  let r1 = ws_call_until_exit(server, c1, "sf-c1", "Capture", cap_payload).unwrap()
+  let r2 = ws_call_until_exit(server, c2, "sf-c2", "Capture", cap_payload).unwrap()
+  let r3 = ws_call_until_exit(server, c3, "sf-c3", "Capture", cap_payload).unwrap()
+  assert_true(r1.length() >= 2)
+  assert_eq(r2.length(), r1.length())
+  assert_eq(r3.length(), r1.length())
+  assert_eq(sf.captures, 1)
+
+  let w1 = ws_call_until_exit(server, c1, "wt-c1", "WatchTrees", watch_payload).unwrap()
+  let w2 = ws_call_until_exit(server, c2, "wt-c2", "WatchTrees", watch_payload).unwrap()
+  let w3 = ws_call_until_exit(server, c3, "wt-c3", "WatchTrees", watch_payload).unwrap()
+  assert_true(w1.length() >= 2)
+  assert_eq(w2.length(), w1.length())
+  assert_eq(w3.length(), w1.length())
+
+  agent.sync_frame(2L)
+  let _ = ws_call_until_exit(server, c1, "sf2-c1", "Capture", cap_payload).unwrap()
+  let _ = ws_call_until_exit(server, c2, "sf2-c2", "Capture", cap_payload).unwrap()
+  let _ = ws_call_until_exit(server, c3, "sf2-c3", "Capture", cap_payload).unwrap()
+  assert_eq(sf.captures, 2)
+
+  c1.close()
+  c2.close()
+  c3.close()
+  let mut close_spins = 0
+  while server.client_count() > 0 && close_spins < 50 {
+    close_spins = close_spins + 1
+    let _ = server.poll()
+  }
+  assert_eq(server.client_count(), 0)
+  server.close()
+  kernel.dispose()
+}
+
+///|
+test "WsDevtoolsServer pushes FrameInvalidated to passive peers and bubbles click_point / scroll_point" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  let row_pressed = Ref(0)
+  let scrolled_y = Ref(0.0)
+
+  kernel.begin_batch()
+  let root = kernel.create_node(VStack)
+  kernel.set_class(root, "flex flex-col w-[480px] h-[320px] bg-white")
+
+  let row_btn = kernel.create_node(RowButton)
+  kernel.set_prop(row_btn, TestId("parent-row-btn"))
+  kernel.set_class(row_btn, "w-[200px] h-[40px]")
+  kernel.set_event_listener(
+    row_btn,
+    has_events=true,
+    Some(fn(ev) { if ev is Press { row_pressed.val = row_pressed.val + 1 } }),
+  )
+  let child_lbl = kernel.create_node(Label)
+  kernel.set_prop(child_lbl, TestId("child-row-lbl"))
+  kernel.set_prop(child_lbl, Text("Inner"))
+  kernel.set_class(child_lbl, "w-[180px] h-[30px]")
+  kernel.insert_before(row_btn, child_lbl)
+
+  let scroller = kernel.create_node(Scroll)
+  kernel.set_prop(scroller, TestId("scroller-box"))
+  kernel.set_class(scroller, "w-[300px] h-[160px]")
+  kernel.set_event_listener(
+    scroller,
+    has_events=true,
+    Some(fn(ev) {
+      match ev {
+        Scroll(_, y) => scrolled_y.val = y
+        _ => ()
+      }
+    }),
+  )
+  let scroll_child = kernel.create_node(Label)
+  kernel.set_prop(scroll_child, TestId("scroll-inner-lbl"))
+  kernel.set_prop(scroll_child, Text("Scrollable Row"))
+  kernel.set_class(scroll_child, "w-[280px] h-[400px]")
+  kernel.insert_before(scroller, scroll_child)
+
+  kernel.insert_before(kernel.root_id(), root)
+  kernel.insert_before(root, row_btn)
+  kernel.insert_before(root, scroller)
+  kernel.end_batch()
+
+  let agent = @devtools.UiHostDevtools::new(
+    kernel,
+    app_id="dev.holt.push-passthrough",
+    app_name="PushPassthrough",
+    platform="macos",
+  )
+  agent.sync_frame(1L)
+
+  let server = @devtools.WsDevtoolsServer::bind(agent, port=0).unwrap()
+  let c1 = ws_connect_helper(server, path="/devtools?push=1")
+  let c2 = ws_connect_helper(server, path="/devtools?push=1")
+
+  let frames = @devtools.KernelNodeFrames::new(kernel)
+  let row_f = @devtools.NodeFrames::frame_of(frames, row_btn).unwrap()
+  let lbl_f = @devtools.NodeFrames::frame_of(frames, child_lbl).unwrap()
+  let scroller_f = @devtools.NodeFrames::frame_of(frames, scroller).unwrap()
+  let click_x = lbl_f.x + lbl_f.w * 0.5
+  let click_y = lbl_f.y + lbl_f.h * 0.5
+  assert_true(row_f.w > 0.0 && lbl_f.w > 0.0 && scroller_f.w > 0.0)
+
+  let click_res = ws_ext_call_json(
+    server,
+    c1,
+    "p-1",
+    "RemoteControl",
+    "{\"action\":\"click_point\",\"x\":\{click_x},\"y\":\{click_y}}",
+  )
+  assert_true(click_res.contains("\"ok\":true"))
+  assert_true(click_res.contains("\"hit_id\":\{row_btn}"))
+  assert_eq(row_pressed.val, 1)
+
+  let mut pushed_frame2 = false
+  let mut spins = 0
+  while !pushed_frame2 && spins < 200 {
+    spins = spins + 1
+    let _ = server.poll()
+    for raw in c2.poll_wire_frames().unwrap() {
+      match @rpc.RpcWireMessage::decode(raw) {
+        Ok(@rpc.RpcWireMessage::Request(req)) =>
+          if req.is_notification && req.tag == "FrameInvalidated" {
+            let body = @utf8.decode_lossy(req.payload[:])
+            if body.contains("\"frame\":2") {
+              pushed_frame2 = true
+            }
+          }
+        _ => ()
+      }
+    }
+  }
+  assert_true(pushed_frame2)
+
+  let scroll_x = scroller_f.x + scroller_f.w * 0.5
+  let scroll_y = scroller_f.y + scroller_f.h * 0.5
+  let scroll_res = ws_ext_call_json(
+    server,
+    c1,
+    "p-2",
+    "RemoteControl",
+    "{\"action\":\"scroll_point\",\"x\":\{scroll_x},\"y\":\{scroll_y},\"dx\":0,\"dy\":120}",
+  )
+  assert_true(scroll_res.contains("\"ok\":true"))
+  assert_eq(kernel.get_node(scroller).unwrap().scroll_offset_y, 120.0)
+  assert_eq(scrolled_y.val, 120.0)
+
+  let mut pushed_frame3 = false
+  spins = 0
+  while !pushed_frame3 && spins < 200 {
+    spins = spins + 1
+    let _ = server.poll()
+    for raw in c2.poll_wire_frames().unwrap() {
+      match @rpc.RpcWireMessage::decode(raw) {
+        Ok(@rpc.RpcWireMessage::Request(req)) =>
+          if req.is_notification && req.tag == "FrameInvalidated" {
+            let body = @utf8.decode_lossy(req.payload[:])
+            if body.contains("\"frame\":3") {
+              pushed_frame3 = true
+            }
+          }
+        _ => ()
+      }
+    }
+  }
+  assert_true(pushed_frame3)
+
+  c1.close()
+  c2.close()
+  let _ = server.poll()
+  server.close()
+  kernel.dispose()
+}

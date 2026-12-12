@@ -998,6 +998,86 @@ fn[Node] build_node_styles_json(
 }
 
 ///|
+///|
+fn[Node] resolve_interactive_ancestor(
+  kernel : @UiHost.UiHostSession[Node],
+  start_id : Int32,
+) -> Int32 {
+  if start_id <= 0 {
+    return start_id
+  }
+  let root_id = kernel.root_id()
+  let mut cur = start_id
+  let mut depth = 0
+  while cur > 0 && cur != root_id && depth < 128 {
+    match kernel.get_node(cur) {
+      Some(live) => {
+        if live.kind != Scroll && live.event_listener is Some(_) {
+          return cur
+        }
+        match live.kind {
+          Button
+          | RowButton
+          | Switch
+          | Checkbox
+          | Segmented
+          | MenuButton
+          | SearchField
+          | TextField
+          | Slider => return cur
+          _ => ()
+        }
+      }
+      None => ()
+    }
+    match kernel.parent_of(cur) {
+      Some(pid) => cur = pid
+      None => break
+    }
+    depth = depth + 1
+  }
+  start_id
+}
+
+///|
+fn[Node] resolve_scroll_ancestor(
+  kernel : @UiHost.UiHostSession[Node],
+  start_id : Int32,
+) -> Int32 {
+  if start_id <= 0 {
+    return start_id
+  }
+  let root_id = kernel.root_id()
+  let mut cur = start_id
+  let mut depth = 0
+  while cur > 0 && cur != root_id && depth < 128 {
+    match kernel.get_node(cur) {
+      Some(live) =>
+        if live.kind == Scroll {
+          return cur
+        }
+      None => ()
+    }
+    match kernel.parent_of(cur) {
+      Some(pid) => cur = pid
+      None => break
+    }
+    depth = depth + 1
+  }
+  start_id
+}
+
+///|
+fn parse_pan_phase(raw : String) -> @UiHostCore.PanPhase {
+  match raw {
+    "start" | "Start" => Start
+    "end" | "End" => End
+    "cancel" | "Cancel" => Cancel
+    _ => Move
+  }
+}
+
+///|
 /// Handle extended live introspection & remote-control unary RPCs:
 /// `"RunCraftAudit"`, `"GetTelemetry"`, `"StepFrame"`, and `"RemoteControl"`.
 pub fn[Node] UiHostDevtools::handle_extended_unary(
@@ -1213,7 +1293,8 @@ pub fn[Node] UiHostDevtools::handle_extended_unary(
             (false, 0, self.tape_len, "node #\{node_id} not found")
           }
         "click_point" => {
-          let hit = NodeFrames::hit_test(self.frames, x, y)
+          let raw_hit = NodeFrames::hit_test(self.frames, x, y)
+          let hit = resolve_interactive_ancestor(self.kernel, raw_hit)
           if hit > 0 && self.kernel.get_node(hit) is Some(_) {
             self.kernel.emit_node_event(hit, Press)
             self.kernel.flush()
@@ -1237,6 +1318,101 @@ pub fn[Node] UiHostDevtools::handle_extended_unary(
           } else {
             (false, 0, self.tape_len, "node #\{node_id} not found")
           }
+        "scroll_point" => {
+          let raw_hit = NodeFrames::hit_test(self.frames, x, y)
+          let scroller = if node_id > 0 {
+            node_id
+          } else {
+            resolve_scroll_ancestor(self.kernel, raw_hit)
+          }
+          match self.kernel.get_node(scroller) {
+            Some(live) => {
+              let nx = (live.scroll_offset_x + dx).max(0.0)
+              let ny = (live.scroll_offset_y + dy).max(0.0)
+              self.kernel.set_prop(
+                scroller,
+                @UiHostCore.HostProp::ScrollOffsetX(nx),
+              )
+              self.kernel.set_prop(
+                scroller,
+                @UiHostCore.HostProp::ScrollOffsetY(ny),
+              )
+              self.kernel.emit_node_event(
+                scroller,
+                @UiHostCore.HostEvent::Scroll(nx, ny),
+              )
+              self.kernel.flush()
+              self.sync_frame(self.frame_seq + 1L)
+              (
+                true,
+                scroller,
+                self.tape_len,
+                "scrolled point (\{x}, \{y}) -> #\{scroller} to (\{nx}, \{ny})",
+              )
+            }
+            None => (false, 0, self.tape_len, "no scroller at (\{x}, \{y})")
+          }
+        }
+        "zoom_point" => {
+          let raw_hit = NodeFrames::hit_test(self.frames, x, y)
+          let target = if node_id > 0 {
+            node_id
+          } else {
+            resolve_interactive_ancestor(self.kernel, raw_hit)
+          }
+          if target > 0 && self.kernel.get_node(target) is Some(_) {
+            let scale = if dx > 0.0 { dx } else { 1.0 }
+            let zoom_phase = match parse_pan_phase(text) {
+              Start => @UiHostCore.ZoomPhase::Start
+              End => @UiHostCore.ZoomPhase::End
+              Cancel => @UiHostCore.ZoomPhase::Cancel
+              Move => @UiHostCore.ZoomPhase::Move
+            }
+            let zoom_ev = @UiHostCore.HostEvent::zoom(
+              @UiHostCore.ZoomGesture::make(
+                phase=zoom_phase,
+                delta=dy,
+                scale~,
+                x~,
+                y~,
+              ),
+            )
+            self.kernel.emit_node_event(target, zoom_ev)
+            self.kernel.flush()
+            self.sync_frame(self.frame_seq + 1L)
+            (true, target, self.tape_len, "zoomed point (\{x}, \{y}) -> #\{target}")
+          } else {
+            (false, 0, self.tape_len, "no hit at (\{x}, \{y})")
+          }
+        }
+        "pan_point" => {
+          let raw_hit = NodeFrames::hit_test(self.frames, x, y)
+          let target = if node_id > 0 {
+            node_id
+          } else {
+            resolve_interactive_ancestor(self.kernel, raw_hit)
+          }
+          if target > 0 && self.kernel.get_node(target) is Some(_) {
+            let phase = parse_pan_phase(text)
+            let gesture : @UiHostCore.PanGesture = {
+              x0: x,
+              y0: y,
+              move_x: x + dx,
+              move_y: y + dy,
+              dx,
+              dy,
+              vx: 0.0,
+              vy: 0.0,
+              active_touches: 1,
+            }
+            self.kernel.emit_node_event(target, @UiHostCore.HostEvent::Pan(phase, gesture))
+            self.kernel.flush()
+            self.sync_frame(self.frame_seq + 1L)
+            (true, target, self.tape_len, "panned point (\{x}, \{y}) -> #\{target}")
+          } else {
+            (false, 0, self.tape_len, "no hit at (\{x}, \{y})")
+          }
+        }
         "edit_node" =>
           if node_id > 0 && self.kernel.get_node(node_id) is Some(_) {
             self.kernel.emit_node_event(node_id, Edit(text))

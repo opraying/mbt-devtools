@@ -29,13 +29,17 @@ pub fn normalize_node_kind_tag(raw : String) -> String {
 }
 
 ///|
-/// Walk `kernel` depth-first from `root_id()` and collect layout boxes and testids.
+/// Walk `kernel` depth-first from `root_id()` and collect window-absolute layout boxes and testids.
 pub fn[Node] collect_kernel_node_boxes(
   kernel : @UiHost.UiHostSession[Node],
 ) -> Array[KernelNodeBox] {
   let rows : Array[KernelNodeBox] = []
-  fn walk(id : Int32, parent : Int32, depth : Int32) {
+  fn walk(id : Int32, parent : Int32, depth : Int32, ox : Double, oy : Double) {
     let f = kernel.frame_of_id(id)
+    let ax = ox + f.map_or(0.0, fn(r) { r.x })
+    let ay = oy + f.map_or(0.0, fn(r) { r.y })
+    let w = f.map_or(0.0, fn(r) { r.w })
+    let h = f.map_or(0.0, fn(r) { r.h })
     rows.push({
       id,
       parent_id: parent,
@@ -45,16 +49,25 @@ pub fn[Node] collect_kernel_node_boxes(
         None => "unknown"
       },
       testid: kernel.node_testid_of(id),
-      x: f.map_or(0.0, fn(r) { r.x }),
-      y: f.map_or(0.0, fn(r) { r.y }),
-      w: f.map_or(0.0, fn(r) { r.w }),
-      h: f.map_or(0.0, fn(r) { r.h }),
+      x: ax,
+      y: ay,
+      w,
+      h,
     })
+    let (child_ox, child_oy) = match kernel.get_node(id) {
+      Some(live) =>
+        if live.kind == Scroll {
+          (ax - live.scroll_offset_x, ay - live.scroll_offset_y)
+        } else {
+          (ax, ay)
+        }
+      None => (ax, ay)
+    }
     for ch in kernel.children_of(id) {
-      walk(ch, id, depth + 1)
+      walk(ch, id, depth + 1, child_ox, child_oy)
     }
   }
-  walk(kernel.root_id(), -1, 0)
+  walk(kernel.root_id(), -1, 0, 0.0, 0.0)
   rows
 }
 

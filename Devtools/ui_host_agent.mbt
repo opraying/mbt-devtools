@@ -19,10 +19,36 @@ pub fn[Node] KernelNodeFrames::new(
 
 ///|
 pub impl[Node] NodeFrames for KernelNodeFrames[Node] with fn frame_of(self, id) {
-  match self.kernel.frame_of_id(id) {
-    Some(r) => Some({ x: r.x, y: r.y, w: r.w, h: r.h, })
-    None => None
+  guard self.kernel.frame_of_id(id) is Some(r) else { return None }
+  let mut ax = r.x
+  let mut ay = r.y
+  let mut cur = id
+  let mut guard_steps = 0
+  while guard_steps < 256 {
+    guard_steps = guard_steps + 1
+    match self.kernel.parent_of(cur) {
+      Some(pid) => {
+        match self.kernel.frame_of_id(pid) {
+          Some(pr) => {
+            ax = ax + pr.x
+            ay = ay + pr.y
+          }
+          None => ()
+        }
+        match self.kernel.get_node(pid) {
+          Some(plive) =>
+            if plive.kind == Scroll {
+              ax = ax - plive.scroll_offset_x
+              ay = ay - plive.scroll_offset_y
+            }
+          None => ()
+        }
+        cur = pid
+      }
+      None => break
+    }
   }
+  Some({ x: ax, y: ay, w: r.w, h: r.h, })
 }
 
 ///|
@@ -32,25 +58,37 @@ pub impl[Node] NodeFrames for KernelNodeFrames[Node] with fn hit_test(
   y,
 ) {
   let root_id = self.kernel.root_id()
-  let boxes = collect_kernel_node_boxes(self.kernel)
   let mut best_id = 0
   let mut best_depth = -1
-  let mut i = 0
-  while i < boxes.length() {
-    let b = boxes[i]
-    if b.id != root_id &&
-      b.w > 0.0 &&
-      b.h > 0.0 &&
-      x >= b.x &&
-      x < b.x + b.w &&
-      y >= b.y &&
-      y < b.y + b.h &&
-      b.depth >= best_depth {
-      best_id = b.id
-      best_depth = b.depth
+  fn walk(id : Int32, depth : Int32, ox : Double, oy : Double) {
+    let f = self.kernel.frame_of_id(id)
+    let ax = ox + f.map_or(0.0, fn(r) { r.x })
+    let ay = oy + f.map_or(0.0, fn(r) { r.y })
+    let w = f.map_or(0.0, fn(r) { r.w })
+    let h = f.map_or(0.0, fn(r) { r.h })
+    let inside = w > 0.0 && h > 0.0 && x >= ax && x < ax + w && y >= ay && y < ay + h
+    if id != root_id && inside && depth >= best_depth {
+      best_id = id
+      best_depth = depth
     }
-    i = i + 1
+    let (is_scroll, sx, sy) = match self.kernel.get_node(id) {
+      Some(live) =>
+        (live.kind == Scroll, live.scroll_offset_x, live.scroll_offset_y)
+      None => (false, 0.0, 0.0)
+    }
+    if is_scroll && !inside {
+      return
+    }
+    let (child_ox, child_oy) = if is_scroll {
+      (ax - sx, ay - sy)
+    } else {
+      (ax, ay)
+    }
+    for ch in self.kernel.children_of(id) {
+      walk(ch, depth + 1, child_ox, child_oy)
+    }
   }
+  walk(root_id, 0, 0.0, 0.0)
   best_id
 }
 
@@ -227,12 +265,8 @@ pub fn[Node] UiHostDevtools::sync_frame(
     snap.node_count.reinterpret_as_uint(),
     0U,
   )
-  match self.serve_frames {
-    Some(sf) => {
-      let _ = sf.present()
-    }
-    None => native_frames_present()
-  }
+  native_serve_bind.trees_chunk_cache.clear()
+  native_frames_present()
 }
 
 ///|
