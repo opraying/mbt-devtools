@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.13
+
+- Fix: `RunCraftAudit` no longer reports legitimate layout changes as `sizes_steady` faults. It stepped `SizesSteadyAudit` once per RPC on a synthetic +16.7 ms clock, so two audits many frames apart (every client connect / refresh asks for one) turned any scroll, tab switch or window resize in between into a `Jump` plus a `VelocitySpike` (velocity = delta / 16.6667 ms), and the faults accumulated for the life of the process (a live Verx Studio target showed `faults=996`, all `sizes_steady`). New `UiHostDevtools::check_sizes_steady_at_frame` compares only samples of consecutive frames and re-baselines after a gap or on the same frame; `check_sizes_steady` is unchanged.
+- Test: `Devtools/sizes_steady_rpc_test.mbt` (gap re-baseline, repeated audits of one frame, a jump between consecutive frames still reported).
+
 ## 0.2.10
 
 - Fix: `Rpc/native_tcp.c` no longer maps `WSAENOTCONN` from `send()` / `recv()` to "would block" unconditionally on Windows. Winsock reports `WSAENOTCONN` both while a non-blocking `connect()` is pending and after it failed, so a refused connect polled forever; the state is now resolved with a zero-timeout `select()` (writefds / exceptfds) plus `SO_ERROR`, and a failed connect surfaces as an error. POSIX `read` / `write` likewise return the `SO_ERROR` code instead of retrying on `ENOTCONN` after a failed connect.

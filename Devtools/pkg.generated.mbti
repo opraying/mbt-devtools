@@ -1223,6 +1223,7 @@ pub(all) struct UiHostDevtools[Node] {
   sizes_audit : @HostTesting.SizesSteadyAudit
   mut sizes_time_ms : Double
   mut latest_sizes_step_faults : Array[@HostTesting.SizesFault]
+  mut sizes_rpc_frame : Int64?
   mut prev_film_rgba : Bytes?
   mut prev_film_w : Int32
   mut prev_film_h : Int32
@@ -1240,6 +1241,7 @@ pub fn[Node] UiHostDevtools::check_contrast(Self[Node], min_ratio? : Double) -> 
 pub fn[Node] UiHostDevtools::check_focus_visible(Self[Node], min_visible_px? : Double) -> Array[@HostTesting.UiCraftFault]
 pub fn[Node] UiHostDevtools::check_layout_parity(Self[Node]) -> Array[@HostTesting.LayoutCacheDiff]
 pub fn[Node] UiHostDevtools::check_sizes_steady(Self[Node], t_ms? : Double, input_active? : Bool) -> SizesSteadySummary
+pub fn[Node] UiHostDevtools::check_sizes_steady_at_frame(Self[Node]) -> SizesSteadySummary
 pub fn[Node] UiHostDevtools::check_unasked_frames(Self[Node], frames? : Int32, dt_ms? : Double) -> Array[@HostTesting.UiCraftFault]
 pub fn[Node] UiHostDevtools::detach(Self[Node]) -> Unit
 pub fn[Node] UiHostDevtools::diagnostics(Self[Node]) -> UiHostDiagnostics

@@ -151,6 +151,8 @@ pub(all) struct UiHostDevtools[Node] {
   sizes_audit : @HostTesting.SizesSteadyAudit
   mut sizes_time_ms : Double
   mut latest_sizes_step_faults : Array[@HostTesting.SizesFault]
+  /// Frame of the last `RunCraftAudit` sizes sample (see `check_sizes_steady_at_frame`)
+  mut sizes_rpc_frame : Int64?
   mut prev_film_rgba : Bytes?
   mut prev_film_w : Int32
   mut prev_film_h : Int32
@@ -259,6 +261,7 @@ pub fn[Node] UiHostDevtools::new(
     sizes_audit: @HostTesting.SizesSteadyAudit::new(),
     sizes_time_ms: 0.0,
     latest_sizes_step_faults: [],
+    sizes_rpc_frame: None,
     prev_film_rgba: None,
     prev_film_w: 0,
     prev_film_h: 0,

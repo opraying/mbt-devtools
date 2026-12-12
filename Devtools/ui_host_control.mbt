@@ -538,6 +538,26 @@ pub fn[Node] UiHostDevtools::check_sizes_steady(
 }
 
 ///|
+/// Step `SizesSteadyAudit` for an on-demand audit (`RunCraftAudit`) of the
+/// current frame. The gate is frame-to-frame: only a sample taken on the frame
+/// right after the previous sample is compared. Audits arrive whenever a client
+/// asks (connect, refresh), usually many frames apart; comparing those as one
+/// 16.7 ms step reported every legitimate layout change in between (a scroll, a
+/// tab switch) as a jump plus a velocity spike. After a gap, or on the same
+/// frame, the sample re-baselines without faults.
+pub fn[Node] UiHostDevtools::check_sizes_steady_at_frame(
+  self : UiHostDevtools[Node],
+) -> SizesSteadySummary {
+  let frame = self.frame_seq
+  let consecutive = match self.sizes_rpc_frame {
+    Some(prev) => frame == prev + 1L
+    None => false
+  }
+  self.sizes_rpc_frame = Some(frame)
+  self.check_sizes_steady(input_active=!consecutive)
+}
+
+///|
 /// Return the current `SizesSteadySummary` without advancing `SizesSteadyAudit`.
 pub fn[Node] UiHostDevtools::sizes_steady_summary(
   self : UiHostDevtools[Node],
@@ -1132,7 +1152,7 @@ pub fn[Node] UiHostDevtools::handle_extended_unary(
         highlight_first=false,
       )
       let diffs = self.check_layout_parity()
-      let steady = self.check_sizes_steady(input_active=false)
+      let steady = self.check_sizes_steady_at_frame()
       let faults_arr : Array[Json] = []
       for cf in ext.contrast_faults {
         faults_arr.push(
