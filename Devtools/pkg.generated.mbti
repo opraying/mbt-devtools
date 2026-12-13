@@ -4,6 +4,7 @@ package "opraying/devtools/Devtools"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonbitlang/core/ref",
   "opraying/devtools/Rpc",
   "opraying/devtools/SchemaBinary",
   "opraying/fabric/Fabric",
@@ -233,6 +234,8 @@ pub fn debugger_watch_debugger_success_call_frames() -> @SchemaBinary.SchemaBina
 pub fn debugger_watch_debugger_success_call_frames_item_scopes() -> @SchemaBinary.SchemaBinaryLayout
 
 pub fn decode_discovery_beacon(Bytes, String, Double) -> DiscoveredApp?
+
+pub let default_devtools_port : Int32
 
 pub fn dev_stat_entry() -> @SchemaBinary.SchemaBinaryLayout
 
@@ -525,6 +528,8 @@ pub fn registry_watch_reveal_chunk() -> @SchemaBinary.SchemaBinaryLayout
 pub fn remote_property() -> @SchemaBinary.SchemaBinaryLayout
 
 pub fn remove_breakpoint_request() -> @SchemaBinary.SchemaBinaryLayout
+
+pub fn requested_devtools_port(ArrayView[String], (String) -> String?) -> Int32?
 
 pub fn[Node] resolve_kernel_frame(@UiHost.UiHostSession[Node], Int32) -> InspectRect?
 
@@ -907,6 +912,41 @@ pub struct DevtoolsRpcDef {
   exit_fingerprint : UInt64
 }
 
+pub(all) struct DevtoolsSurfaceFrame {
+  surface_id : UInt32
+  pixel_width : Int32
+  pixel_height : Int32
+  scale : Double
+  seed : UInt32
+}
+
+pub struct DevtoolsWsHost[Node] {
+  agent : UiHostDevtools[Node]
+  server : WsDevtoolsServer[Node]
+  announcer : DiscoveryAnnouncer?
+  capture_rgba_for_surface : (() -> Result[(Int32, Int32, Double, Bytes), String])?
+  publish_surface : ((Int32, Int32, Double, Bytes) -> DevtoolsSurfaceFrame?)?
+  surface_throttle_ms : Double
+  mut frame_seq : Int64
+  mut has_published_surface : Bool
+  mut last_publish_ms : Double
+  mut dirty_surface : Bool
+  scroll_dirty : @ref.Ref[Bool]
+  env_dirty : @ref.Ref[Bool]
+  mut pending_broadcast : Bool
+  event_sink_unsub : () -> Unit
+  mut closed : Bool
+}
+pub fn[Node] DevtoolsWsHost::agent(Self[Node]) -> UiHostDevtools[Node]
+pub fn[Node] DevtoolsWsHost::bound_port(Self[Node]) -> Int32
+pub fn[Node] DevtoolsWsHost::client_count(Self[Node]) -> Int32
+pub fn[Node] DevtoolsWsHost::close(Self[Node]) -> Unit
+pub fn[Node] DevtoolsWsHost::notify_frame(Self[Node], now_ms? : Double) -> Unit
+pub fn[Node] DevtoolsWsHost::poll(Self[Node], now_ms? : Double) -> Int32
+pub fn[Node] DevtoolsWsHost::publish_surface_now(Self[Node], now_ms? : Double, force? : Bool) -> Bool
+pub fn[Node] DevtoolsWsHost::server(Self[Node]) -> WsDevtoolsServer[Node]
+pub fn[Node] DevtoolsWsHost::start(@UiHost.UiHostSession[Node], host? : String, port? : Int32, app_id~ : String, app_name~ : String, platform~ : String, target? : String, contract_fingerprint? : String, serve_frames? : &ServeFrameSource?, capture_rgba? : (() -> Result[(Int32, Int32, Double, Bytes), String])?, publish_surface? : ((Int32, Int32, Double, Bytes) -> DevtoolsSurfaceFrame?)?, surface_throttle_ms? : Double, announce? : Bool, discovery_ws_path? : String, on_env_override? : ((DevtoolsEnvState) -> Bool)?, work_meter? : @Fabric.WorkMeter?, graph? : @Reactive.Graph?, causal? : @Reactive.CausalRing?, effect_ui? : (() -> Array[EffectUiNodeSnapshot])?, effect_ui_entries? : (() -> Array[EffectUiEntrySnapshot])?, effect_ui_restore? : ((Int32) -> Bool)?, now_ms? : Double) -> Result[Self[Node], String]
+
 pub(all) enum DiagnosticQuery {
   HostJournal
   RuntimeConfiguration
@@ -1000,6 +1040,18 @@ pub fn FakeFrames::new() -> Self
 pub fn FakeFrames::present(Self) -> UInt64
 pub fn FakeFrames::presented_seq(Self) -> UInt64
 pub fn FakeFrames::wait_next(Self, UInt64) -> Result[UInt64?, String]
+
+pub struct FnServeFrameSource {
+  capture_rgba_fn : () -> Result[(Int32, Int32, Double, Bytes), String]
+  capture_png_fn : () -> Result[(Int32, Int32, Double, Bytes), String]
+  mut seq : UInt64
+  mut cached_seq : UInt64
+  mut cached_rgba : (Int32, Int32, Double, Bytes)?
+  mut cached_png : (Int32, Int32, Double, Bytes)?
+}
+pub fn FnServeFrameSource::capture_rgba(Self) -> Result[(UInt64, Int32, Int32, Double, Bytes), String]
+pub fn FnServeFrameSource::new(capture_rgba~ : () -> Result[(Int32, Int32, Double, Bytes), String], capture_png~ : () -> Result[(Int32, Int32, Double, Bytes), String]) -> Self
+pub impl ServeFrameSource for FnServeFrameSource
 
 #derive(Eq, @debug.Debug)
 pub(all) struct InspectRect {
@@ -1353,9 +1405,6 @@ pub(all) struct UiHostTelemetrySnapshot {
 pub impl Show for UiHostTelemetrySnapshot
 
 pub struct WsDevtoolsClient {
-  mut handshake : @Rpc.WsClientHandshake?
-  mut conn : @Rpc.TransportConn?
-  parser : @Rpc.FrameParser
   // private fields
 }
 pub fn WsDevtoolsClient::close(Self) -> Unit
@@ -1365,6 +1414,7 @@ pub fn WsDevtoolsClient::pending_outbound_bytes(Self) -> Int32
 pub fn WsDevtoolsClient::poll_connect(Self) -> Result[Bool, String]
 pub fn WsDevtoolsClient::poll_wire_frames(Self) -> Result[Array[Bytes], String]
 pub fn WsDevtoolsClient::send_wire_frame(Self, Bytes) -> Result[Unit, String]
+pub fn WsDevtoolsClient::set_on_wake(Self, (() -> Unit)?) -> Unit
 
 type WsDevtoolsPeer
 

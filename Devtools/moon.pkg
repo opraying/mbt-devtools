@@ -33,8 +33,11 @@ supported_targets = "native+js"
 
 options(
   targets: {
+    "ws_client_native.mbt": [ "native" ],
+    "ws_client_js.mbt": [ "js" ],
     "ws_e2e_test.mbt": [ "native" ],
     "effect_ui_ws_test.mbt": [ "native" ],
+    "ws_host_test.mbt": [ "native" ],
   },
 )
 
