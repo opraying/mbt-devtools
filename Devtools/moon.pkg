@@ -5,7 +5,7 @@ import {
   "opraying/fabric/FabricStyle",
   "opraying/host-value/HostValue",
   "opraying/ui-host/UiHost",
-  "opraying/ui-host/UiHostCore",
+  "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostTesting",
   "opraying/devtools/Rpc" @rpc,
   "moonbitlang/core/debug",
@@ -22,7 +22,7 @@ import {
   "opraying/reactive/Reactive" @reactive,
   "opraying/ui-host/HostTesting",
   "opraying/ui-host/UiHost",
-  "opraying/ui-host/UiHostCore",
+  "opraying/ui-core/UiHostCore",
 } for "test"
 
 import {
