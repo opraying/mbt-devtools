@@ -10,8 +10,8 @@ import {
   "opraying/fabric/Fabric",
   "opraying/host-value/HostValue",
   "opraying/reactive/Reactive",
-  "opraying/ui-host/HostTesting",
-  "opraying/ui-host/UiHost",
+  "opraying/ui-runtime/HostTesting",
+  "opraying/ui-runtime/UiHost",
 }
 
 // Values

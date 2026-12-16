@@ -4,9 +4,9 @@ import {
   "opraying/fabric/Fabric" @fabric,
   "opraying/fabric/FabricStyle",
   "opraying/host-value/HostValue",
-  "opraying/ui-host/UiHost",
+  "opraying/ui-runtime/UiHost",
   "opraying/ui-core/UiHostCore",
-  "opraying/ui-host/HostTesting",
+  "opraying/ui-runtime/HostTesting",
   "opraying/devtools/Rpc" @rpc,
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
@@ -20,13 +20,13 @@ import {
   "opraying/devtools/Rpc" @rpc,
   "opraying/fabric/Fabric" @fabric,
   "opraying/reactive/Reactive" @reactive,
-  "opraying/ui-host/HostTesting",
-  "opraying/ui-host/UiHost",
+  "opraying/ui-runtime/HostTesting",
+  "opraying/ui-runtime/UiHost",
   "opraying/ui-core/UiHostCore",
 } for "test"
 
 import {
-  "opraying/ui-host/HostTesting",
+  "opraying/ui-runtime/HostTesting",
 } for "wbtest"
 
 supported_targets = "native+js"

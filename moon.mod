@@ -32,5 +32,5 @@ import {
   "opraying/reactive@0.1.8",
   "opraying/fabric@0.5.26",
   "opraying/ui-core@0.1.0",
-  "opraying/ui-host@0.1.69",
+  "opraying/ui-runtime@0.1.0",
 }
