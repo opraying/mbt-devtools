@@ -8,13 +8,13 @@ import {
   "opraying/ui-core/UiHostCore",
   "opraying/ui-runtime/HostTesting",
   "opraying/devtools/Rpc" @rpc,
+  "opraying/devtools/Dials" @dials,
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }
 
 import {
-  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "opraying/devtools/Devtools" @devtools,
   "opraying/devtools/Rpc" @rpc,
@@ -22,7 +22,6 @@ import {
   "opraying/reactive/Reactive" @reactive,
   "opraying/ui-runtime/HostTesting",
   "opraying/ui-runtime/UiHost",
-  "opraying/ui-core/UiHostCore",
 } for "test"
 
 import {
@@ -38,6 +37,7 @@ options(
     "ws_e2e_test.mbt": [ "native" ],
     "effect_ui_ws_test.mbt": [ "native" ],
     "ws_host_test.mbt": [ "native" ],
+    "dials_ws_test.mbt": [ "native" ],
   },
 )
 

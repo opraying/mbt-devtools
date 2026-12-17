@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/core/ref",
+  "opraying/devtools/Dials",
   "opraying/devtools/Rpc",
   "opraying/devtools/SchemaBinary",
   "opraying/fabric/Fabric",
@@ -250,6 +251,12 @@ pub fn devtools_hello_roundtrip_smoke() -> Result[String, String]
 pub fn diagnostics_query_request() -> @SchemaBinary.SchemaBinaryLayout
 
 pub fn diagnostics_snapshot_exit() -> @SchemaBinary.SchemaBinaryLayout
+
+pub let dials_changed_tag : String
+
+pub let dials_topic : String
+
+pub let dials_ws_path : String
 
 pub fn effect_ui_entries_json(Array[EffectUiEntrySnapshot], revision? : Int32, frame? : Int32) -> String
 
@@ -860,6 +867,34 @@ pub(all) struct DevtoolsAppInfo {
   capabilities : Array[String]
 }
 
+pub struct DevtoolsDials {
+  store : @Dials.DialStore
+  // private fields
+}
+pub fn DevtoolsDials::attached(Self) -> Bool
+pub fn DevtoolsDials::close(Self) -> Unit
+pub fn DevtoolsDials::detach(Self) -> Unit
+pub fn DevtoolsDials::handle_unary(Self, String, Bytes) -> Result[Bytes, String]?
+pub fn DevtoolsDials::install(Self, DevtoolsHub, (String, Bytes) -> Result[Bytes, String]?) -> Unit
+pub fn DevtoolsDials::new(@Dials.DialStore) -> Self
+pub fn DevtoolsDials::snapshot_json(Self) -> String
+pub fn DevtoolsDials::take_changed(Self) -> String?
+
+pub struct DevtoolsDialsClient {
+  client_name : String
+  // private fields
+}
+pub fn DevtoolsDialsClient::close(Self) -> Unit
+pub fn DevtoolsDialsClient::connect(host? : String, port? : Int32, client_name? : String) -> Result[Self, String]
+pub fn DevtoolsDialsClient::is_connected(Self) -> Bool
+pub fn DevtoolsDialsClient::last_error(Self) -> String
+pub fn DevtoolsDialsClient::on_change(Self, () -> Unit) -> () -> Unit
+pub fn DevtoolsDialsClient::panels(Self) -> Array[@Dials.DialPanel]
+pub fn DevtoolsDialsClient::poll(Self) -> Bool
+pub fn DevtoolsDialsClient::refresh(Self) -> Unit
+pub fn DevtoolsDialsClient::send(Self, @Dials.DialCommand) -> Result[Bool, String]
+pub fn DevtoolsDialsClient::snapshot(Self) -> @Dials.DialSnapshot?
+
 #derive(Eq, @debug.Debug)
 pub(all) struct DevtoolsEnvState {
   color_scheme : String
@@ -935,9 +970,11 @@ pub struct DevtoolsWsHost[Node] {
   env_dirty : @ref.Ref[Bool]
   mut pending_broadcast : Bool
   event_sink_unsub : () -> Unit
+  mut dials : DevtoolsDials?
   mut closed : Bool
 }
 pub fn[Node] DevtoolsWsHost::agent(Self[Node]) -> UiHostDevtools[Node]
+pub fn[Node] DevtoolsWsHost::attach_dials(Self[Node], @Dials.DialStore) -> Unit
 pub fn[Node] DevtoolsWsHost::bound_port(Self[Node]) -> Int32
 pub fn[Node] DevtoolsWsHost::client_count(Self[Node]) -> Int32
 pub fn[Node] DevtoolsWsHost::close(Self[Node]) -> Unit
@@ -945,7 +982,7 @@ pub fn[Node] DevtoolsWsHost::notify_frame(Self[Node], now_ms? : Double) -> Unit
 pub fn[Node] DevtoolsWsHost::poll(Self[Node], now_ms? : Double) -> Int32
 pub fn[Node] DevtoolsWsHost::publish_surface_now(Self[Node], now_ms? : Double, force? : Bool) -> Bool
 pub fn[Node] DevtoolsWsHost::server(Self[Node]) -> WsDevtoolsServer[Node]
-pub fn[Node] DevtoolsWsHost::start(@UiHost.UiHostSession[Node], host? : String, port? : Int32, app_id~ : String, app_name~ : String, platform~ : String, target? : String, contract_fingerprint? : String, serve_frames? : &ServeFrameSource?, capture_rgba? : (() -> Result[(Int32, Int32, Double, Bytes), String])?, publish_surface? : ((Int32, Int32, Double, Bytes) -> DevtoolsSurfaceFrame?)?, surface_throttle_ms? : Double, announce? : Bool, discovery_ws_path? : String, on_env_override? : ((DevtoolsEnvState) -> Bool)?, work_meter? : @Fabric.WorkMeter?, graph? : @Reactive.Graph?, causal? : @Reactive.CausalRing?, effect_ui? : (() -> Array[EffectUiNodeSnapshot])?, effect_ui_entries? : (() -> Array[EffectUiEntrySnapshot])?, effect_ui_restore? : ((Int32) -> Bool)?, now_ms? : Double) -> Result[Self[Node], String]
+pub fn[Node] DevtoolsWsHost::start(@UiHost.UiHostSession[Node], host? : String, port? : Int32, app_id~ : String, app_name~ : String, platform~ : String, target? : String, contract_fingerprint? : String, serve_frames? : &ServeFrameSource?, capture_rgba? : (() -> Result[(Int32, Int32, Double, Bytes), String])?, publish_surface? : ((Int32, Int32, Double, Bytes) -> DevtoolsSurfaceFrame?)?, surface_throttle_ms? : Double, announce? : Bool, discovery_ws_path? : String, on_env_override? : ((DevtoolsEnvState) -> Bool)?, work_meter? : @Fabric.WorkMeter?, graph? : @Reactive.Graph?, causal? : @Reactive.CausalRing?, effect_ui? : (() -> Array[EffectUiNodeSnapshot])?, effect_ui_entries? : (() -> Array[EffectUiEntrySnapshot])?, effect_ui_restore? : ((Int32) -> Bool)?, dials? : @Dials.DialStore?, now_ms? : Double) -> Result[Self[Node], String]
 
 pub(all) enum DiagnosticQuery {
   HostJournal
@@ -1430,7 +1467,7 @@ pub fn[Node] WsDevtoolsServer::agent(Self[Node]) -> UiHostDevtools[Node]
 pub fn[Node] WsDevtoolsServer::backpressure_stats(Self[Node]) -> (Int32, Int32)
 pub fn[Node] WsDevtoolsServer::bind(UiHostDevtools[Node], host? : String, port? : Int32) -> Result[Self[Node], String]
 pub fn[Node] WsDevtoolsServer::broadcast_frame_invalidated(Self[Node], reason? : String) -> Int32
-pub fn[Node] WsDevtoolsServer::broadcast_notification(Self[Node], String, String, topic? : String) -> Int32
+pub fn[Node] WsDevtoolsServer::broadcast_notification(Self[Node], String, String, topic? : String, metered? : Bool) -> Int32
 pub fn[Node] WsDevtoolsServer::client_count(Self[Node]) -> Int32
 pub fn[Node] WsDevtoolsServer::close(Self[Node]) -> Unit
 pub fn[Node] WsDevtoolsServer::local_port(Self[Node]) -> Int32

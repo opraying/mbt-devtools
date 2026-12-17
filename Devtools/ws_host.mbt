@@ -225,6 +225,7 @@ pub struct DevtoolsWsHost[Node] {
   env_dirty : Ref[Bool]
   mut pending_broadcast : Bool
   event_sink_unsub : () -> Unit
+  mut dials : DevtoolsDials?
   mut closed : Bool
 }
 
@@ -243,7 +244,7 @@ pub fn[Node] DevtoolsWsHost::start(
   publish_surface~ : ((Int32, Int32, Double, Bytes) -> DevtoolsSurfaceFrame?)? = None,
   surface_throttle_ms~ : Double = 200.0,
   announce~ : Bool = true,
-  discovery_ws_path~ : String = "/devtools?push=1&topics=frame,tree,env&credits=6",
+  discovery_ws_path~ : String = "/devtools?push=1&topics=frame,tree,env,dials&credits=6",
   on_env_override~ : ((DevtoolsEnvState) -> Bool)? = None,
   work_meter~ : @fabric.WorkMeter? = None,
   graph~ : @reactive.Graph? = None,
@@ -251,6 +252,7 @@ pub fn[Node] DevtoolsWsHost::start(
   effect_ui~ : (() -> Array[EffectUiNodeSnapshot])? = None,
   effect_ui_entries~ : (() -> Array[EffectUiEntrySnapshot])? = None,
   effect_ui_restore~ : ((Int32) -> Bool)? = None,
+  dials~ : @dials.DialStore? = None,
   now_ms~ : Double = 0.0,
 ) -> Result[DevtoolsWsHost[Node], String] {
   let agent = UiHostDevtools::new(
@@ -360,10 +362,34 @@ pub fn[Node] DevtoolsWsHost::start(
       env_dirty.val = false
       raw_event_unsub()
     },
+    dials: None,
     closed: false,
+  }
+  match dials {
+    Some(store) => host_obj.attach_dials(store)
+    None => ()
   }
   ignore(host_obj.publish_surface_now(now_ms~, force=true))
   Ok(host_obj)
+}
+
+///|
+/// Serve a Dials store to remote consoles (`GetDials`, `DialCommand`, `DialsChanged` push).
+/// Replaces any previously attached store.
+pub fn[Node] DevtoolsWsHost::attach_dials(
+  self : DevtoolsWsHost[Node],
+  store : @dials.DialStore,
+) -> Unit {
+  match self.dials {
+    Some(prev) => prev.close()
+    None => ()
+  }
+  let d = DevtoolsDials::new(store)
+  self.dials = Some(d)
+  let agent = self.agent
+  d.install(agent.hub(), fn(tag, payload) {
+    agent.handle_extended_unary(tag, payload)
+  })
 }
 
 ///|
@@ -476,7 +502,27 @@ pub fn[Node] DevtoolsWsHost::poll(
     None => ()
   }
   if self.server.client_count() == 0 {
+    match self.dials {
+      Some(d) => d.detach()
+      None => ()
+    }
     return processed
+  }
+  match self.dials {
+    Some(d) =>
+      match d.take_changed() {
+        Some(json) =>
+          ignore(
+            self.server.broadcast_notification(
+              dials_changed_tag,
+              json,
+              topic=dials_topic,
+              metered=false,
+            ),
+          )
+        None => ()
+      }
+    None => ()
   }
   if self.scroll_dirty.val {
     self.scroll_dirty.val = false
@@ -509,6 +555,13 @@ pub fn[Node] DevtoolsWsHost::close(self : DevtoolsWsHost[Node]) -> Unit {
     return
   }
   self.closed = true
+  match self.dials {
+    Some(d) => {
+      self.dials = None
+      d.close()
+    }
+    None => ()
+  }
   (self.event_sink_unsub)()
   self.agent.set_env_override_handler(None)
   match self.announcer {

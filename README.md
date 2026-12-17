@@ -58,7 +58,9 @@ let physics = dials.register(
 )
 let k = physics.num("stiffness")    // typed per-frame reads
 let off = physics.on_action("respawn", fn() { () })
-// Remote consoles: dials.snapshot().to_json() / DialCommand::from_json + apply_command
+// Remote consoles: DevtoolsWsHost::start(..., dials=Some(dials)) serves GetDials / DialCommand
+// and pushes DialsChanged (topic "dials"); DevtoolsDialsClient mirrors and edits it from
+// any native or js console (UiNativeDevtools.remote_dials_source renders it with dials_panel()).
 ```
 
 Control kinds on the wire are `slider`, `toggle`, `text`, `color`, `select`, `action`, `folder`; richer editors (`spring`, `point2d`, `vec3`, `origin`, `gradient`, `shape3d`, `stepper`) are carried by the `widget` hint and degrade to the base kind.

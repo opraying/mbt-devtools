@@ -671,6 +671,7 @@ pub fn[Node] WsDevtoolsServer::broadcast_notification(
   tag : String,
   payload_json : String,
   topic~ : String = "frame",
+  metered~ : Bool = true,
 ) -> Int32 {
   if self.peers.is_empty() {
     return 0
@@ -694,7 +695,7 @@ pub fn[Node] WsDevtoolsServer::broadcast_notification(
   while i < self.peers.length() {
     let p = self.peers[i]
     if !p.closed && p.push_subscribed && peer_accepts_topic(p, topic) {
-      let over_budget = (p.credit_mode && p.push_credits <= 0) ||
+      let over_budget = (metered && p.credit_mode && p.push_credits <= 0) ||
         p.outbound.pending_bytes() >= 131072
       if over_budget {
         p.dropped_push_count = p.dropped_push_count + 1
@@ -707,7 +708,7 @@ pub fn[Node] WsDevtoolsServer::broadcast_notification(
             p.outbound.push(@rpc.ws_encode_binary_frame(c, wire_bytes))
             match p.outbound.drain(c) {
               Ok(_) => {
-                if p.credit_mode && p.push_credits > 0 {
+                if metered && p.credit_mode && p.push_credits > 0 {
                   p.push_credits = p.push_credits - 1
                 }
                 if tag == "FrameInvalidated" {
