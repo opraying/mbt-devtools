@@ -41,17 +41,27 @@ ignore(host.poll(now_ms=100.0))
 host.close()
 ```
 
-Use `Dials` for live tuning parameters:
+Use `Dials` for live tuning parameters (same store drives in-app panels and remote consoles):
 
 ```moonbit
 let dials = @Dials.DialStore::new()
-dials.register_panel(
-  id="physics",
-  name="Physics",
-  [{ path: "stiffness", label: "Stiffness", kind: Slider(50.0, 500.0, 10.0) }],
-  defaults=[("stiffness", Num(260.0))],
+let physics = dials.register(
+  @Dials.panel("physics", "Physics", [
+    @Dials.slider("stiffness", 260.0, min=50.0, max=500.0, step=10.0),
+    @Dials.toggle("paused", false),
+    @Dials.select("mode", "fast", [("fast", "Fast"), ("exact", "Exact")]),
+    @Dials.color("tint", "#ffcc00"),
+    @Dials.spring("motion"),          // folder + spring editor hint
+    @Dials.point2d("center", 0.5, 0.5),
+    @Dials.action("respawn"),
+  ]),
 )
+let k = physics.num("stiffness")    // typed per-frame reads
+let off = physics.on_action("respawn", fn() { () })
+// Remote consoles: dials.snapshot().to_json() / DialCommand::from_json + apply_command
 ```
+
+Control kinds on the wire are `slider`, `toggle`, `text`, `color`, `select`, `action`, `folder`; richer editors (`spring`, `point2d`, `vec3`, `origin`, `gradient`, `shape3d`, `stepper`) are carried by the `widget` hint and degrade to the base kind.
 
 ## Runtime Caveats
 

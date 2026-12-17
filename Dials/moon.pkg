@@ -1,4 +1,4 @@
-// Portable live control Dials store, schema, presets, and App MCP tool registry (`native+js`).
+// Portable live tuning model: control schema + builders, store (undo, presets, subscriptions), and remote snapshot/command wire (`native+js`).
 import {
   "moonbitlang/core/json",
 }

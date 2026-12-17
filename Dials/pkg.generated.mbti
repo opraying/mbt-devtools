@@ -3,12 +3,19 @@ package "opraying/devtools/Dials"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
 pub const DEFAULT_MAX_COLOR_STOPS : Int32 = 8
 
+pub fn action(String, label? : String, description? : String) -> DialControlMeta
+
+pub fn choice(String, String, Array[String], label? : String, widget? : String, description? : String) -> DialControlMeta
+
 pub fn clamp_dial_number(Double, Double?, Double?, Double?) -> Double?
+
+pub fn color(String, String, alpha? : Bool, label? : String, description? : String) -> DialControlMeta
 
 pub fn decode_gradient_stops(String) -> Result[Array[DialColorStop]?, Unit]
 
@@ -20,7 +27,19 @@ pub fn filter_controls(Array[DialControlMeta], String) -> Array[DialControlMeta]
 
 pub fn filter_panel(DialPanel, String) -> DialPanel?
 
+pub fn find_control(Array[DialControlMeta], String) -> DialControlMeta?
+
+pub fn flatten_controls(Array[DialControlMeta]) -> Array[DialControlMeta]
+
+pub fn folder(String, Array[DialControlMeta], open? : Bool, label? : String, widget? : String, description? : String) -> DialControlMeta
+
+pub fn format_dial_number(Double, Double) -> String
+
+pub fn format_hex_color(Double, Double, Double, a? : Double) -> String
+
 pub fn format_label(String) -> String
+
+pub fn gradient(String, Array[DialColorStop], label? : String) -> DialControlMeta
 
 pub fn infer_range(Double) -> (Double, Double, Double)
 
@@ -28,13 +47,45 @@ pub fn infer_step(Double, Double) -> Double
 
 pub fn is_hex_color(String) -> Bool
 
+pub fn normalize_dial_value(DialControlMeta, DialValue) -> Result[DialValue, String]
+
+pub fn origin(String, value? : String, label? : String) -> DialControlMeta
+
+pub fn origin_options() -> Array[String]
+
+pub fn panel(String, String, Array[DialControlMeta]) -> DialPanelSpec
+
 pub fn parent_path(String) -> String?
+
+pub fn parse_hex_color(String) -> (Double, Double, Double, Double)?
+
+pub fn point2d(String, Double, Double, min? : Double, max? : Double, step? : Double, open? : Bool, label? : String) -> DialControlMeta
+
+pub fn round_to_decimals(Double, Int32) -> Double
+
+pub fn select(String, String, Array[(String, String)], label? : String, widget? : String, description? : String) -> DialControlMeta
+
+pub fn shape3d(String, value? : String, label? : String) -> DialControlMeta
 
 pub fn shape3d_default_json(String?, String?) -> String
 
 pub fn shape3d_preset_options(overrides? : Array[(String, String)]) -> Array[(String, String)]
 
 pub fn shape3d_presets() -> Array[Shape3dPreset]
+
+pub fn slider(String, Double, min? : Double, max? : Double, step? : Double, label? : String, unit? : String, widget? : String, description? : String) -> DialControlMeta
+
+pub fn spring(String, mass? : Double, tension? : Double, friction? : Double, open? : Bool, label? : String) -> DialControlMeta
+
+pub fn step_decimals(Double) -> Int32
+
+pub fn stepper(String, Int32, min~ : Int32, max~ : Int32, label? : String, unit? : String, description? : String) -> DialControlMeta
+
+pub fn text(String, String, placeholder? : String, label? : String, widget? : String, description? : String) -> DialControlMeta
+
+pub fn toggle(String, Bool, label? : String, description? : String) -> DialControlMeta
+
+pub fn vec3(String, Double, Double, Double, min? : Double, max? : Double, step? : Double, open? : Bool, label? : String) -> DialControlMeta
 
 pub fn wire_kind(String) -> String
 
@@ -47,42 +98,231 @@ pub(all) struct DialColorStop {
   position : Double
 }
 
-pub(all) enum DialControlKind {
-  Slider(Double, Double, Double)
-  Toggle
-  Choice(Array[String])
-  Folder(Array[DialControlMeta])
+#derive(Eq, @debug.Debug)
+pub(all) enum DialCommand {
+  SetValue(panel_id~ : String, path~ : String, value~ : DialValue, phase~ : EditPhase)
+  TriggerAction(panel_id~ : String, path~ : String)
+  ResetValue(panel_id~ : String, path~ : String)
+  ResetPanel(panel_id~ : String)
+  Undo(panel_id~ : String)
+  Redo(panel_id~ : String)
+  SavePreset(panel_id~ : String, name~ : String)
+  ApplyPreset(panel_id~ : String, name~ : String)
+  DeletePreset(panel_id~ : String, name~ : String)
 }
+pub fn DialCommand::from_json(@json.Json) -> Result[Self, String]
+pub fn DialCommand::to_json(Self) -> @json.Json
 
+#derive(Eq, @debug.Debug)
+pub(all) enum DialControlKind {
+  Slider(min~ : Double, max~ : Double, step~ : Double)
+  Toggle
+  Text(placeholder~ : String)
+  Color(alpha~ : Bool)
+  Select(Array[DialOption])
+  Action
+  Folder(Array[DialControlMeta], default_open~ : Bool)
+}
+pub fn DialControlKind::wire_kind(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DialControlMeta {
   path : String
   label : String
   kind : DialControlKind
+  default_value : DialValue?
+  widget : String
+  unit : String
+  description : String
 }
+pub fn DialControlMeta::children(Self) -> Array[Self]
+pub fn DialControlMeta::holds_value(Self) -> Bool
+pub fn DialControlMeta::key(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialControlRow {
+  panel_id : String
+  path : String
+  kind : String
+  label : String
+  parent : String?
+  min : Double?
+  max : Double?
+  step : Double?
+  options : Array[DialOption]
+  default_open : Bool?
+  alpha : Bool?
+  placeholder : String?
+  widget : String
+  unit : String
+  description : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialEvent {
+  revision : Int32
+  kind : DialEventKind
+  panel_id : String
+  path : String
+  source : DialSource
+  phase : EditPhase
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DialEventKind {
+  ValueChanged
+  ValuesReplaced
+  PanelRegistered
+  PanelUnregistered
+  ActionTriggered
+  PresetsChanged
+  RemoteWatchers
+}
+
+pub struct DialHandle {
+  store : DialStore
+  panel_id : String
+}
+pub fn DialHandle::bool(Self, String, fallback? : Bool) -> Bool
+pub fn DialHandle::int(Self, String, fallback? : Int32) -> Int32
+pub fn DialHandle::num(Self, String, fallback? : Double) -> Double
+pub fn DialHandle::on_action(Self, String, () -> Unit) -> () -> Unit
+pub fn DialHandle::on_change(Self, (DialEvent) -> Unit) -> () -> Unit
+pub fn DialHandle::point2d(Self, String) -> (Double, Double)
+pub fn DialHandle::reset(Self) -> Bool
+pub fn DialHandle::rgba(Self, String) -> (Double, Double, Double, Double)
+pub fn DialHandle::set(Self, String, DialValue) -> Bool
+pub fn DialHandle::set_bool(Self, String, Bool) -> Bool
+pub fn DialHandle::set_num(Self, String, Double) -> Bool
+pub fn DialHandle::set_str(Self, String, String) -> Bool
+pub fn DialHandle::spring(Self, String) -> (Double, Double, Double)
+pub fn DialHandle::str(Self, String, fallback? : String) -> String
+pub fn DialHandle::unregister(Self) -> Unit
+pub fn DialHandle::value(Self, String) -> DialValue?
+pub fn DialHandle::vec3(Self, String) -> (Double, Double, Double)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialOption {
+  value : String
+  label : String
+}
+pub fn DialOption::new(String, label? : String) -> Self
 
 pub(all) struct DialPanel {
   id : String
   name : String
   controls : Array[DialControlMeta]
   values : Map[String, DialValue]
+  can_undo : Bool
+  can_redo : Bool
+  presets : Array[String]
+}
+pub fn DialPanel::is_modified(Self, String) -> Bool
+pub fn DialPanel::modified_count(Self, controls? : Array[DialControlMeta]) -> Int32
+pub fn DialPanel::value(Self, String) -> DialValue?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialPanelRow {
+  id : String
+  name : String
+  can_undo : Bool
+  can_redo : Bool
+  presets : Array[String]
+}
+
+pub(all) struct DialPanelSpec {
+  id : String
+  name : String
+  controls : Array[DialControlMeta]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialSnapshot {
+  revision : Int32
+  remote : Bool
+  panels : Array[DialPanelRow]
+  controls : Array[DialControlRow]
+  values : Array[DialValueRow]
+  defaults : Array[DialValueRow]
+}
+pub fn DialSnapshot::from_json(@json.Json) -> Result[Self, String]
+pub fn DialSnapshot::to_json(Self) -> @json.Json
+pub fn DialSnapshot::to_panels(Self) -> Array[DialPanel]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DialSource {
+  Local
+  Remote(String)
 }
 
 pub struct DialStore {
   // private fields
 }
+pub fn DialStore::add_remote_watcher(Self) -> () -> Unit
+pub fn DialStore::apply_command(Self, DialCommand, source? : DialSource) -> Result[Bool, String]
+pub fn DialStore::apply_preset(Self, String, String, source? : DialSource) -> Bool
+pub fn DialStore::can_redo(Self, String) -> Bool
+pub fn DialStore::can_undo(Self, String) -> Bool
+pub fn DialStore::control(Self, String, String) -> DialControlMeta?
+pub fn DialStore::default_value(Self, String, String) -> DialValue?
+pub fn DialStore::delete_preset(Self, String, String, source? : DialSource) -> Bool
+pub fn DialStore::export_json(Self, String, only_modified? : Bool) -> @json.Json
+pub fn DialStore::export_mbt(Self, String, pkg? : String) -> String
 pub fn DialStore::get_value(Self, String, String) -> DialValue?
-pub fn DialStore::new() -> Self
+pub fn DialStore::has_panel(Self, String) -> Bool
+pub fn DialStore::import_json(Self, String, @json.Json, source? : DialSource) -> Int32
+pub fn DialStore::is_modified(Self, String, String) -> Bool
+pub fn DialStore::modified_paths(Self, String) -> Array[String]
+pub fn DialStore::new(undo_capacity? : Int32) -> Self
+pub fn DialStore::panel(Self, String) -> DialPanel?
+pub fn DialStore::panel_ids(Self) -> Array[String]
 pub fn DialStore::panels(Self) -> Array[DialPanel]
-pub fn DialStore::register_panel(Self, id~ : String, name~ : String, Array[DialControlMeta], defaults? : Array[(String, DialValue)]) -> Unit
-pub fn DialStore::set_value(Self, String, String, DialValue) -> Bool
+pub fn DialStore::preset_names(Self, String) -> Array[String]
+pub fn DialStore::redo(Self, String, source? : DialSource) -> Bool
+pub fn DialStore::register(Self, DialPanelSpec) -> DialHandle
+pub fn DialStore::register_panel(Self, id~ : String, name~ : String, Array[DialControlMeta]) -> DialHandle
+pub fn DialStore::remote_attached(Self) -> Bool
+pub fn DialStore::reset_panel(Self, String, prefix? : String, source? : DialSource) -> Bool
+pub fn DialStore::reset_value(Self, String, String, source? : DialSource) -> Bool
+pub fn DialStore::revision(Self) -> Int32
+pub fn DialStore::save_preset(Self, String, String, source? : DialSource) -> Bool
+pub fn DialStore::set_value(Self, String, String, DialValue, source? : DialSource, phase? : EditPhase) -> Bool
+pub fn DialStore::snapshot(Self) -> DialSnapshot
+pub fn DialStore::subscribe(Self, (DialEvent) -> Unit, panel_id? : String) -> () -> Unit
+pub fn DialStore::trigger_action(Self, String, String, source? : DialSource) -> Bool
+pub fn DialStore::try_set_value(Self, String, String, DialValue, source? : DialSource, phase? : EditPhase) -> Result[Bool, String]
+pub fn DialStore::undo(Self, String, source? : DialSource) -> Bool
+pub fn DialStore::unregister(Self, String) -> Unit
 
-#derive(Eq)
+#derive(Eq, @debug.Debug)
 pub(all) enum DialValue {
   Num(Double)
   BoolVal(Bool)
   StrVal(String)
 }
+pub fn DialValue::as_bool(Self) -> Bool?
+pub fn DialValue::as_num(Self) -> Double?
+pub fn DialValue::as_str(Self) -> String?
 pub fn DialValue::display(Self) -> String
+pub fn DialValue::from_json(@json.Json) -> Result[Self, String]
+pub fn DialValue::to_json(Self) -> @json.Json
+pub fn DialValue::wire_kind(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialValueRow {
+  panel_id : String
+  path : String
+  value : DialValue
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EditPhase {
+  Begin
+  Update
+  Commit
+}
+pub fn EditPhase::from_wire(String) -> Self
+pub fn EditPhase::wire_name(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Shape3dPreset {

@@ -225,3 +225,140 @@ pub fn decode_gradient_stops(
     Ok(_) => Ok(None)
   }
 }
+
+///|
+/// Number of fractional digits implied by a slider step (`0.05` -> 2, `1` -> 0).
+pub fn step_decimals(step : Double) -> Int32 {
+  if step.is_nan() || step.is_inf() || step <= 0.0 {
+    return 2
+  }
+  let mut s = step
+  let mut d = 0
+  while d < 8 &&
+        (s - s.round()).abs() > 0.000000001 * (if s > 1.0 { s } else { 1.0 }) {
+    s = s * 10.0
+    d += 1
+  }
+  d
+}
+
+///|
+fn pow10(d : Int32) -> Double {
+  let mut p = 1.0
+  for _ in 0..<d {
+    p = p * 10.0
+  }
+  p
+}
+
+///|
+pub fn round_to_decimals(value : Double, decimals : Int32) -> Double {
+  if value.is_nan() || value.is_inf() {
+    return value
+  }
+  let p = pow10(decimals)
+  (value * p).round() / p
+}
+
+///|
+/// Fixed-point rendering of a slider value using the step's precision.
+pub fn format_dial_number(value : Double, step : Double) -> String {
+  if value.is_nan() {
+    return "NaN"
+  }
+  if value.is_inf() {
+    return if value > 0.0 { "∞" } else { "-∞" }
+  }
+  let d = step_decimals(step)
+  let neg = value < 0.0
+  let scaled = ((if neg { -value } else { value }) * pow10(d))
+    .round()
+    .to_int64()
+  let scale = pow10(d).to_int64()
+  let int_part = scaled / scale
+  let frac = scaled % scale
+  let buf = StringBuilder()
+  if neg && scaled != 0L {
+    buf.write_char('-')
+  }
+  buf.write_string(int_part.to_string())
+  if d > 0 {
+    buf.write_char('.')
+    let digits = frac.to_string()
+    for _ in 0..<(d - digits.length()) {
+      buf.write_char('0')
+    }
+    buf.write_string(digits)
+  }
+  buf.to_string()
+}
+
+///|
+fn hex_nibble(ch : Char) -> Int32 {
+  if ch >= '0' && ch <= '9' {
+    ch.to_int() - '0'.to_int()
+  } else if ch >= 'a' && ch <= 'f' {
+    ch.to_int() - 'a'.to_int() + 10
+  } else if ch >= 'A' && ch <= 'F' {
+    ch.to_int() - 'A'.to_int() + 10
+  } else {
+    0
+  }
+}
+
+///|
+/// Parse `#rgb`, `#rrggbb`, or `#rrggbbaa` into normalized `(r, g, b, a)` in 0..1.
+pub fn parse_hex_color(value : String) -> (Double, Double, Double, Double)? {
+  if !is_hex_color(value) {
+    return None
+  }
+  let cs : Array[Char] = value.to_array()
+  if cs.length() == 4 {
+    let r = hex_nibble(cs[1]) * 17
+    let g = hex_nibble(cs[2]) * 17
+    let b = hex_nibble(cs[3]) * 17
+    return Some(
+      (r.to_double() / 255.0, g.to_double() / 255.0, b.to_double() / 255.0, 1.0),
+    )
+  }
+  let byte = fn(i : Int32) -> Double {
+    (hex_nibble(cs[i]) * 16 + hex_nibble(cs[i + 1])).to_double() / 255.0
+  }
+  let a = if cs.length() == 9 { byte(7) } else { 1.0 }
+  Some((byte(1), byte(3), byte(5), a))
+}
+
+///|
+/// Inverse of `parse_hex_color` (alpha is emitted only when below 1).
+pub fn format_hex_color(
+  r : Double,
+  g : Double,
+  b : Double,
+  a? : Double,
+) -> String {
+  let digits = "0123456789abcdef".to_array()
+  let buf = StringBuilder()
+  buf.write_char('#')
+  let put = fn(v : Double) {
+    let c = if v.is_nan() {
+      0.0
+    } else if v < 0.0 {
+      0.0
+    } else if v > 1.0 {
+      1.0
+    } else {
+      v
+    }
+    let n = (c * 255.0).round().to_int()
+    buf.write_char(digits[n / 16])
+    buf.write_char(digits[n % 16])
+  }
+  put(r)
+  put(g)
+  put(b)
+  match a {
+    Some(alpha) if alpha < 1.0 => put(alpha)
+    _ => ()
+  }
+  buf.to_string()
+}
