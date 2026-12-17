@@ -21,8 +21,8 @@ test "builders qualify folder paths and infer labels" {
   let flat = @dials.flatten_controls(spec.controls).map(fn(c) { c.path })
   assert_eq(flat, [
     "paused", "speed", "flock", "flock.separation", "flock.inner", "flock.inner.count",
-    "ink", "tint", "motion", "motion.mass", "motion.tension", "motion.friction",
-    "center", "center.x", "center.y", "respawn",
+    "ink", "tint", "motion", "motion.mode", "motion.duration", "motion.bounce", "motion.mass",
+    "motion.tension", "motion.friction", "center", "center.x", "center.y", "respawn",
   ])
   guard @dials.find_control(spec.controls, "flock.inner.count") is Some(count) else {
     fail("missing count")

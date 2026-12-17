@@ -11,17 +11,35 @@ pub const DEFAULT_MAX_COLOR_STOPS : Int32 = 8
 
 pub fn action(String, label? : String, description? : String) -> DialControlMeta
 
+pub fn anchor(String, value? : String, label? : String) -> DialControlMeta
+
+pub fn angle(String, Double, step? : Double, label? : String, description? : String) -> DialControlMeta
+
 pub fn choice(String, String, Array[String], label? : String, widget? : String, description? : String) -> DialControlMeta
 
 pub fn clamp_dial_number(Double, Double?, Double?, Double?) -> Double?
 
-pub fn color(String, String, alpha? : Bool, label? : String, description? : String) -> DialControlMeta
+pub fn color(String, String, alpha? : Bool, gradient? : Bool, label? : String, description? : String) -> DialControlMeta
+
+pub fn color_formats() -> Array[DialColorFormat]
+
+pub fn convert_css_color(String, DialColorFormat) -> String?
+
+pub fn cubic_bezier_at(Double, Double, Double, Double, Double) -> Double
 
 pub fn decode_gradient_stops(String) -> Result[Array[DialColorStop]?, Unit]
+
+pub fn detect_color_format(String) -> DialColorFormat
+
+pub fn easing(String, duration? : Double, ease? : (Double, Double, Double, Double), open? : Bool, label? : String) -> DialControlMeta
+
+pub fn easing_presets() -> Array[(String, (Double, Double, Double, Double))]
 
 pub fn encode_gradient_stops(Array[DialColorStop]?) -> String
 
 pub fn extract_shape3d_type(String) -> String?
+
+pub fn fill(String, String, label? : String, description? : String) -> DialControlMeta
 
 pub fn filter_controls(Array[DialControlMeta], String) -> Array[DialControlMeta]
 
@@ -31,7 +49,11 @@ pub fn find_control(Array[DialControlMeta], String) -> DialControlMeta?
 
 pub fn flatten_controls(Array[DialControlMeta]) -> Array[DialControlMeta]
 
+pub fn fmt_decimal(Double, Int32) -> String
+
 pub fn folder(String, Array[DialControlMeta], open? : Bool, label? : String, widget? : String, description? : String) -> DialControlMeta
+
+pub fn format_css_color(Double, Double, Double, Double, DialColorFormat) -> String
 
 pub fn format_dial_number(Double, Double) -> String
 
@@ -39,29 +61,67 @@ pub fn format_hex_color(Double, Double, Double, a? : Double) -> String
 
 pub fn format_label(String) -> String
 
-pub fn gradient(String, Array[DialColorStop], label? : String) -> DialControlMeta
+pub fn gradient(String, Array[DialColorStop], kind? : DialGradientKind, angle? : Double, label? : String) -> DialControlMeta
+
+pub fn gradient_from_color(String, kind? : DialGradientKind) -> DialGradient
+
+pub fn hsl_to_rgb(Double, Double, Double) -> (Double, Double, Double)
+
+pub fn image(String, options? : Array[(String, String)], value? : String, label? : String, description? : String) -> DialControlMeta
 
 pub fn infer_range(Double) -> (Double, Double, Double)
 
 pub fn infer_step(Double, Double) -> Double
 
+pub fn is_css_color(String) -> Bool
+
+pub fn is_css_gradient(String) -> Bool
+
 pub fn is_hex_color(String) -> Bool
 
+pub fn monitor(String, min? : Double, max? : Double, unit? : String, decimals? : Int32, history? : Int32, label? : String, description? : String) -> DialControlMeta
+
 pub fn normalize_dial_value(DialControlMeta, DialValue) -> Result[DialValue, String]
+
+pub fn oklch_to_rgb(Double, Double, Double) -> (Double, Double, Double)
 
 pub fn origin(String, value? : String, label? : String) -> DialControlMeta
 
 pub fn origin_options() -> Array[String]
 
+pub fn p3_to_rgb(Double, Double, Double) -> (Double, Double, Double)
+
+pub fn pad(String, Double, Double, x_min? : Double, x_max? : Double, y_min? : Double, y_max? : Double, step? : Double, x_label? : String, y_label? : String, y_up? : Bool, label? : String, description? : String) -> DialControlMeta
+
 pub fn panel(String, String, Array[DialControlMeta]) -> DialPanelSpec
 
 pub fn parent_path(String) -> String?
 
+pub fn parse_css_color(String) -> (Double, Double, Double, Double)?
+
+pub fn parse_css_gradient(String) -> DialGradient?
+
 pub fn parse_hex_color(String) -> (Double, Double, Double, Double)?
+
+pub fn parse_svg_path(String) -> DialPath?
+
+pub fn path(String, String, width? : Double, height? : Double, label? : String, description? : String) -> DialControlMeta
 
 pub fn point2d(String, Double, Double, min? : Double, max? : Double, step? : Double, open? : Bool, label? : String) -> DialControlMeta
 
+pub fn progress(String, value? : Double, duration? : Double, looping? : Bool, label? : String, description? : String) -> DialControlMeta
+
+pub fn range(String, Double, Double, min? : Double, max? : Double, step? : Double, unit? : String, label? : String, description? : String) -> DialControlMeta
+
+pub fn rgb_to_hsl(Double, Double, Double) -> (Double, Double, Double)
+
+pub fn rgb_to_oklch(Double, Double, Double) -> (Double, Double, Double)
+
+pub fn rgb_to_p3(Double, Double, Double) -> (Double, Double, Double)
+
 pub fn round_to_decimals(Double, Int32) -> Double
+
+pub fn seed(String, value? : Int32, min? : Int32, max? : Int32, label? : String, description? : String) -> DialControlMeta
 
 pub fn select(String, String, Array[(String, String)], label? : String, widget? : String, description? : String) -> DialControlMeta
 
@@ -75,7 +135,15 @@ pub fn shape3d_presets() -> Array[Shape3dPreset]
 
 pub fn slider(String, Double, min? : Double, max? : Double, step? : Double, label? : String, unit? : String, widget? : String, description? : String) -> DialControlMeta
 
-pub fn spring(String, mass? : Double, tension? : Double, friction? : Double, open? : Bool, label? : String) -> DialControlMeta
+pub fn spring(String, mass? : Double, tension? : Double, friction? : Double, duration? : Double, bounce? : Double, open? : Bool, label? : String) -> DialControlMeta
+
+pub fn spring_duration_from_physics(Double, Double, Double) -> (Double, Double)
+
+pub fn spring_from_duration(Double, Double, mass? : Double) -> (Double, Double)
+
+pub fn spring_position(Double, Double, Double, Double) -> Double
+
+pub fn spring_settle_time(Double, Double, Double, epsilon? : Double, cap? : Double) -> Double
 
 pub fn step_decimals(Double) -> Int32
 
@@ -85,13 +153,29 @@ pub fn text(String, String, placeholder? : String, label? : String, widget? : St
 
 pub fn toggle(String, Bool, label? : String, description? : String) -> DialControlMeta
 
+pub fn transition(String, mode? : String, duration? : Double, bounce? : Double, mass? : Double, tension? : Double, friction? : Double, ease? : (Double, Double, Double, Double), open? : Bool, label? : String) -> DialControlMeta
+
 pub fn vec3(String, Double, Double, Double, min? : Double, max? : Double, step? : Double, open? : Bool, label? : String) -> DialControlMeta
+
+pub fn vector(String, Array[Double], labels? : Array[String], min? : Double, max? : Double, step? : Double, unit? : String, linked? : Bool, open? : Bool, label? : String, description? : String) -> DialControlMeta
 
 pub fn wire_kind(String) -> String
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum DialColorFormat {
+  Hex
+  Rgb
+  Hsl
+  Oklch
+  P3
+}
+pub fn DialColorFormat::from_id(String) -> Self?
+pub fn DialColorFormat::id(Self) -> String
+pub fn DialColorFormat::label(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) struct DialColorStop {
   color : String
@@ -109,6 +193,9 @@ pub(all) enum DialCommand {
   SavePreset(panel_id~ : String, name~ : String)
   ApplyPreset(panel_id~ : String, name~ : String)
   DeletePreset(panel_id~ : String, name~ : String)
+  SetValues(panel_id~ : String, values~ : Array[(String, DialValue)], phase~ : EditPhase)
+  SetPlaying(panel_id~ : String, path~ : String, playing~ : Bool)
+  SetTimeScale(scale~ : Double)
 }
 pub fn DialCommand::from_json(@json.Json) -> Result[Self, String]
 pub fn DialCommand::to_json(Self) -> @json.Json
@@ -122,6 +209,7 @@ pub(all) enum DialControlKind {
   Select(Array[DialOption])
   Action
   Folder(Array[DialControlMeta], default_open~ : Bool)
+  Monitor(min~ : Double?, max~ : Double?)
 }
 pub fn DialControlKind::wire_kind(Self) -> String
 
@@ -134,10 +222,15 @@ pub(all) struct DialControlMeta {
   widget : String
   unit : String
   description : String
+  attrs : Array[(String, String)]
 }
+pub fn DialControlMeta::attr(Self, String) -> String?
+pub fn DialControlMeta::attr_bool(Self, String) -> Bool
+pub fn DialControlMeta::attr_num(Self, String, Double) -> Double
 pub fn DialControlMeta::children(Self) -> Array[Self]
 pub fn DialControlMeta::holds_value(Self) -> Bool
 pub fn DialControlMeta::key(Self) -> String
+pub fn DialControlMeta::with_attrs(Self, Array[(String, String)]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DialControlRow {
@@ -156,6 +249,7 @@ pub(all) struct DialControlRow {
   widget : String
   unit : String
   description : String
+  attrs : Array[(String, String)]
 }
 
 #derive(Eq, @debug.Debug)
@@ -177,6 +271,35 @@ pub(all) enum DialEventKind {
   ActionTriggered
   PresetsChanged
   RemoteWatchers
+  Sampled
+  PlaybackChanged
+  TimeScaleChanged
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialGradient {
+  kind : DialGradientKind
+  angle : Double
+  cx : Double
+  cy : Double
+  stops : Array[DialGradientStop]
+}
+pub fn DialGradient::sample(Self, Double) -> (Double, Double, Double, Double)
+pub fn DialGradient::to_css(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DialGradientKind {
+  Linear
+  Radial
+  Conic
+}
+pub fn DialGradientKind::from_id(String) -> Self?
+pub fn DialGradientKind::id(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialGradientStop {
+  color : String
+  position : Double
 }
 
 pub struct DialHandle {
@@ -184,11 +307,14 @@ pub struct DialHandle {
   panel_id : String
 }
 pub fn DialHandle::bool(Self, String, fallback? : Bool) -> Bool
+pub fn DialHandle::gradient(Self, String) -> DialGradient?
 pub fn DialHandle::int(Self, String, fallback? : Int32) -> Int32
 pub fn DialHandle::num(Self, String, fallback? : Double) -> Double
 pub fn DialHandle::on_action(Self, String, () -> Unit) -> () -> Unit
 pub fn DialHandle::on_change(Self, (DialEvent) -> Unit) -> () -> Unit
+pub fn DialHandle::path(Self, String) -> DialPath?
 pub fn DialHandle::point2d(Self, String) -> (Double, Double)
+pub fn DialHandle::range(Self, String) -> (Double, Double)
 pub fn DialHandle::reset(Self) -> Bool
 pub fn DialHandle::rgba(Self, String) -> (Double, Double, Double, Double)
 pub fn DialHandle::set(Self, String, DialValue) -> Bool
@@ -197,9 +323,11 @@ pub fn DialHandle::set_num(Self, String, Double) -> Bool
 pub fn DialHandle::set_str(Self, String, String) -> Bool
 pub fn DialHandle::spring(Self, String) -> (Double, Double, Double)
 pub fn DialHandle::str(Self, String, fallback? : String) -> String
+pub fn DialHandle::transition(Self, String) -> DialTransition
 pub fn DialHandle::unregister(Self) -> Unit
 pub fn DialHandle::value(Self, String) -> DialValue?
 pub fn DialHandle::vec3(Self, String) -> (Double, Double, Double)
+pub fn DialHandle::vector(Self, String) -> Array[Double]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DialOption {
@@ -216,6 +344,8 @@ pub(all) struct DialPanel {
   can_undo : Bool
   can_redo : Bool
   presets : Array[String]
+  samples : Map[String, Array[Double]]
+  playing : Array[String]
 }
 pub fn DialPanel::is_modified(Self, String) -> Bool
 pub fn DialPanel::modified_count(Self, controls? : Array[DialControlMeta]) -> Int32
@@ -239,6 +369,40 @@ pub(all) struct DialPanelSpec {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DialPath {
+  nodes : Array[DialPathNode]
+  closed : Bool
+}
+pub fn DialPath::flatten(Self, per_segment? : Int32) -> Array[(Double, Double)]
+pub fn DialPath::point_at(Self, Double) -> (Double, Double)
+pub fn DialPath::segment_count(Self) -> Int32
+pub fn DialPath::to_svg(Self, digits? : Int32) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialPathNode {
+  x : Double
+  y : Double
+  in_x : Double
+  in_y : Double
+  out_x : Double
+  out_y : Double
+}
+pub fn DialPathNode::at(Double, Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialPathRow {
+  panel_id : String
+  path : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialSampleRow {
+  panel_id : String
+  path : String
+  values : Array[Double]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DialSnapshot {
   revision : Int32
   remote : Bool
@@ -246,6 +410,9 @@ pub(all) struct DialSnapshot {
   controls : Array[DialControlRow]
   values : Array[DialValueRow]
   defaults : Array[DialValueRow]
+  samples : Array[DialSampleRow]
+  playing : Array[DialPathRow]
+  time_scale : Double
 }
 pub fn DialSnapshot::from_json(@json.Json) -> Result[Self, String]
 pub fn DialSnapshot::to_json(Self) -> @json.Json
@@ -274,12 +441,14 @@ pub fn DialStore::get_value(Self, String, String) -> DialValue?
 pub fn DialStore::has_panel(Self, String) -> Bool
 pub fn DialStore::import_json(Self, String, @json.Json, source? : DialSource) -> Int32
 pub fn DialStore::is_modified(Self, String, String) -> Bool
+pub fn DialStore::is_playing(Self, String, String) -> Bool
 pub fn DialStore::modified_paths(Self, String) -> Array[String]
 pub fn DialStore::new(undo_capacity? : Int32) -> Self
 pub fn DialStore::panel(Self, String) -> DialPanel?
 pub fn DialStore::panel_ids(Self) -> Array[String]
 pub fn DialStore::panels(Self) -> Array[DialPanel]
 pub fn DialStore::preset_names(Self, String) -> Array[String]
+pub fn DialStore::push_sample(Self, String, String, Double) -> Bool
 pub fn DialStore::redo(Self, String, source? : DialSource) -> Bool
 pub fn DialStore::register(Self, DialPanelSpec) -> DialHandle
 pub fn DialStore::register_panel(Self, id~ : String, name~ : String, Array[DialControlMeta]) -> DialHandle
@@ -287,14 +456,26 @@ pub fn DialStore::remote_attached(Self) -> Bool
 pub fn DialStore::reset_panel(Self, String, prefix? : String, source? : DialSource) -> Bool
 pub fn DialStore::reset_value(Self, String, String, source? : DialSource) -> Bool
 pub fn DialStore::revision(Self) -> Int32
+pub fn DialStore::samples(Self, String, String) -> Array[Double]
 pub fn DialStore::save_preset(Self, String, String, source? : DialSource) -> Bool
+pub fn DialStore::set_playing(Self, String, String, Bool, source? : DialSource) -> Bool
+pub fn DialStore::set_time_scale(Self, Double, source? : DialSource) -> Bool
 pub fn DialStore::set_value(Self, String, String, DialValue, source? : DialSource, phase? : EditPhase) -> Bool
 pub fn DialStore::snapshot(Self) -> DialSnapshot
 pub fn DialStore::subscribe(Self, (DialEvent) -> Unit, panel_id? : String) -> () -> Unit
+pub fn DialStore::tick(Self, Double) -> Bool
+pub fn DialStore::time_scale(Self) -> Double
 pub fn DialStore::trigger_action(Self, String, String, source? : DialSource) -> Bool
 pub fn DialStore::try_set_value(Self, String, String, DialValue, source? : DialSource, phase? : EditPhase) -> Result[Bool, String]
+pub fn DialStore::try_set_values(Self, String, Array[(String, DialValue)], source? : DialSource, phase? : EditPhase) -> Result[Bool, String]
 pub fn DialStore::undo(Self, String, source? : DialSource) -> Bool
 pub fn DialStore::unregister(Self, String) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DialTransition {
+  Spring(mass~ : Double, stiffness~ : Double, damping~ : Double, duration~ : Double, bounce~ : Double)
+  Easing(duration~ : Double, x1~ : Double, y1~ : Double, x2~ : Double, y2~ : Double)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DialValue {

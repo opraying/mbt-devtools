@@ -124,11 +124,32 @@ fn emit_controls(
     } else {
       ", widget=" + mbt_string(c.widget)
     }
+    // attrs a constructor argument already carries are not repeated
+    let consumed = match c.kind {
+      Monitor(..) => ["decimals", "history"]
+      Color(..) => ["gradient"]
+      _ => []
+    }
+    let extra = c.attrs.filter(fn(kv) { !consumed.contains(kv.0) })
+    let attrs_suffix = if extra.length() == 0 {
+      ""
+    } else {
+      ".with_attrs([" +
+      extra
+      .map(fn(kv) { "(\{mbt_string(kv.0)}, \{mbt_string(kv.1)})" })
+      .join(", ") +
+      "])"
+    }
+    let unit_arg = if c.unit == "" {
+      ""
+    } else {
+      ", unit=" + mbt_string(c.unit)
+    }
     buf.write_string(indent)
     match (c.kind, cur) {
       (Slider(min~, max~, step~), Some(Num(v))) =>
         buf.write_string(
-          "@\{pkg}.slider(\{mbt_string(key)}, \{mbt_num(v)}, min=\{mbt_num(min)}, max=\{mbt_num(max)}, step=\{mbt_num(step)}\{label_arg}\{widget_arg}),\n",
+          "@\{pkg}.slider(\{mbt_string(key)}, \{mbt_num(v)}, min=\{mbt_num(min)}, max=\{mbt_num(max)}, step=\{mbt_num(step)}\{unit_arg}\{label_arg}\{widget_arg}),\n",
         )
       (Toggle, Some(BoolVal(b))) =>
         buf.write_string(
@@ -136,8 +157,13 @@ fn emit_controls(
         )
       (Color(alpha~), Some(StrVal(s))) => {
         let alpha_arg = if alpha { ", alpha=true" } else { "" }
+        let gradient_arg = if c.attr_bool("gradient") {
+          ", gradient=true"
+        } else {
+          ""
+        }
         buf.write_string(
-          "@\{pkg}.color(\{mbt_string(key)}, \{mbt_string(s)}\{alpha_arg}\{label_arg}),\n",
+          "@\{pkg}.color(\{mbt_string(key)}, \{mbt_string(s)}\{alpha_arg}\{gradient_arg}\{label_arg}),\n",
         )
       }
       (Select(options), Some(StrVal(s))) => {
@@ -154,6 +180,29 @@ fn emit_controls(
         )
       (Action, _) =>
         buf.write_string("@\{pkg}.action(\{mbt_string(key)}\{label_arg}),\n")
+      (Monitor(min~, max~), _) => {
+        let bound = fn(name : String, v : Double?) {
+          match v {
+            Some(x) => ", \{name}=\{mbt_num(x)}"
+            None => ""
+          }
+        }
+        let decimals = c.attr_num("decimals", 2.0).to_int()
+        let history = c.attr_num("history", 60.0).to_int()
+        let decimals_arg = if decimals == 2 {
+          ""
+        } else {
+          ", decimals=\{decimals}"
+        }
+        let history_arg = if history == 60 {
+          ""
+        } else {
+          ", history=\{history}"
+        }
+        buf.write_string(
+          "@\{pkg}.monitor(\{mbt_string(key)}\{bound("min", min)}\{bound("max", max)}\{unit_arg}\{decimals_arg}\{history_arg}\{label_arg}),\n",
+        )
+      }
       (Folder(children, default_open~), _) => {
         buf.write_string("@\{pkg}.folder(\{mbt_string(key)}, [\n")
         emit_controls(buf, p, children, c.path, indent + "  ", pkg)
@@ -161,6 +210,16 @@ fn emit_controls(
         buf.write_string(indent + "]\{open_arg}\{label_arg}\{widget_arg}),\n")
       }
       _ => buf.write_string("// \{c.path}: no value\n")
+    }
+    if attrs_suffix != "" {
+      // splice the suffix before the entry's trailing ",\n"
+      let text = buf.to_string()
+      if text.has_suffix("),\n") {
+        let body = text.clamped_view(end=text.length() - 2).to_owned()
+        buf.reset()
+        buf.write_string(body)
+        buf.write_string(attrs_suffix + ",\n")
+      }
     }
   }
 }

@@ -31,6 +31,7 @@ pub(all) struct DialControlRow {
   widget : String
   unit : String
   description : String
+  attrs : Array[(String, String)]
 }
 
 ///|
@@ -50,6 +51,26 @@ pub(all) struct DialSnapshot {
   controls : Array[DialControlRow]
   values : Array[DialValueRow]
   defaults : Array[DialValueRow]
+  /// Recent monitor samples per control.
+  samples : Array[DialSampleRow]
+  /// Progress controls currently playing.
+  playing : Array[DialPathRow]
+  time_scale : Double
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct DialSampleRow {
+  panel_id : String
+  path : String
+  values : Array[Double]
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct DialPathRow {
+  panel_id : String
+  path : String
 }
 
 ///|
@@ -76,6 +97,7 @@ fn control_rows(
       widget: c.widget,
       unit: c.unit,
       description: c.description,
+      attrs: c.attrs,
     }
     match c.kind {
       Slider(min~, max~, step~) =>
@@ -88,6 +110,7 @@ fn control_rows(
         out.push({ ..base, default_open: Some(default_open), })
         control_rows(panel_id, Some(c.path), children, out)
       }
+      Monitor(min~, max~) => out.push({ ..base, min, max, })
       Toggle | Action => out.push(base)
     }
   }
@@ -100,7 +123,15 @@ pub fn DialStore::snapshot(self : DialStore) -> DialSnapshot {
   let controls : Array[DialControlRow] = []
   let values : Array[DialValueRow] = []
   let defaults : Array[DialValueRow] = []
+  let samples : Array[DialSampleRow] = []
+  let playing : Array[DialPathRow] = []
   for p in self.panels() {
+    for path, vs in p.samples {
+      samples.push({ panel_id: p.id, path, values: vs, })
+    }
+    for path in p.playing {
+      playing.push({ panel_id: p.id, path, })
+    }
     panels.push({
       id: p.id,
       name: p.name,
@@ -130,6 +161,9 @@ pub fn DialStore::snapshot(self : DialStore) -> DialSnapshot {
     controls,
     values,
     defaults,
+    samples,
+    playing,
+    time_scale: self.time_scale(),
   }
 }
 
@@ -150,6 +184,7 @@ fn row_kind(
     "select" => Select(row.options)
     "action" => Action
     "folder" => Folder(children, default_open=row.default_open.unwrap_or(true))
+    "monitor" => Monitor(min=row.min, max=row.max)
     _ => Text(placeholder=row.placeholder.unwrap_or(""))
   }
 }
@@ -182,6 +217,7 @@ pub fn DialSnapshot::to_panels(self : DialSnapshot) -> Array[DialPanel] {
             widget: r.widget,
             unit: r.unit,
             description: r.description,
+            attrs: r.attrs,
           })
         }
       }
@@ -202,6 +238,14 @@ pub fn DialSnapshot::to_panels(self : DialSnapshot) -> Array[DialPanel] {
       can_undo: p.can_undo,
       can_redo: p.can_redo,
       presets: p.presets,
+      samples: Map::from_array(
+        self.samples
+        .filter(fn(s) { s.panel_id == p.id })
+        .map(fn(s) { (s.path, s.values) }),
+      ),
+      playing: self.playing
+      .filter(fn(r) { r.panel_id == p.id })
+      .map(fn(r) { r.path }),
     })
   }
   out
@@ -225,6 +269,16 @@ pub(all) enum DialCommand {
   SavePreset(panel_id~ : String, name~ : String)
   ApplyPreset(panel_id~ : String, name~ : String)
   DeletePreset(panel_id~ : String, name~ : String)
+  /// Atomic multi-value write (one undo entry).
+  SetValues(
+    panel_id~ : String,
+    values~ : Array[(String, DialValue)],
+    phase~ : EditPhase,
+  )
+  /// Start/stop a progress control's playback.
+  SetPlaying(panel_id~ : String, path~ : String, playing~ : Bool)
+  /// Store-wide playback speed (1, 0.25, 0.05, ...).
+  SetTimeScale(scale~ : Double)
 }
 
 ///|
@@ -267,6 +321,15 @@ pub fn DialStore::apply_command(
       need(panel_id).map(fn(_) { self.apply_preset(panel_id, name, source~) })
     DeletePreset(panel_id~, name~) =>
       need(panel_id).map(fn(_) { self.delete_preset(panel_id, name, source~) })
+    SetValues(panel_id~, values~, phase~) =>
+      self.try_set_values(panel_id, values, source~, phase~)
+    SetPlaying(panel_id~, path~, playing~) =>
+      match self.control(panel_id, path) {
+        Some(c) if is_progress(c) =>
+          Ok(self.set_playing(panel_id, path, playing, source~))
+        _ => Err("unknown progress dial '\{panel_id}/\{path}'")
+      }
+    SetTimeScale(scale~) => Ok(self.set_time_scale(scale, source~))
   }
 }
 
@@ -381,6 +444,14 @@ pub fn DialSnapshot::to_json(self : DialSnapshot) -> Json {
     opt_str(m, "widget", r.widget)
     opt_str(m, "unit", r.unit)
     opt_str(m, "description", r.description)
+    if r.attrs.length() > 0 {
+      m.set(
+        "attrs",
+        Json::object(
+          Map::from_array(r.attrs.map(fn(kv) { (kv.0, Json::string(kv.1)) })),
+        ),
+      )
+    }
     Json::object(m)
   }
   Json::object(
@@ -406,6 +477,34 @@ pub fn DialSnapshot::to_json(self : DialSnapshot) -> Json {
       ("controls", Json::array(self.controls.map(control))),
       ("values", Json::array(self.values.map(value_row))),
       ("defaults", Json::array(self.defaults.map(value_row))),
+      (
+        "samples",
+        Json::array(
+          self.samples.map(fn(r) {
+            Json::object(
+              Map([
+                ("panelId", Json::string(r.panel_id)),
+                ("path", Json::string(r.path)),
+                ("values", Json::array(r.values.map(fn(n) { Json::number(n) }))),
+              ]),
+            )
+          }),
+        ),
+      ),
+      (
+        "playing",
+        Json::array(
+          self.playing.map(fn(r) {
+            Json::object(
+              Map([
+                ("panelId", Json::string(r.panel_id)),
+                ("path", Json::string(r.path)),
+              ]),
+            )
+          }),
+        ),
+      ),
+      ("timeScale", Json::number(self.time_scale)),
     ]),
   )
 }
@@ -514,6 +613,18 @@ pub fn DialSnapshot::from_json(json : Json) -> Result[DialSnapshot, String] {
       widget: get_str(m, "widget").unwrap_or(""),
       unit: get_str(m, "unit").unwrap_or(""),
       description: get_str(m, "description").unwrap_or(""),
+      attrs: match m.get("attrs") {
+        Some(Object(am)) =>
+          am
+          .to_array()
+          .filter_map(fn(kv) {
+            match kv.1 {
+              String(s) => Some((kv.0, s))
+              _ => None
+            }
+          })
+        _ => []
+      },
     })
   }
   let values : Array[DialValueRow] = []
@@ -530,6 +641,38 @@ pub fn DialSnapshot::from_json(json : Json) -> Result[DialSnapshot, String] {
       Err(e) => return Err(e)
     }
   }
+  let samples : Array[DialSampleRow] = []
+  for sj in get_arr(root, "samples") {
+    match sj {
+      Object(sm) =>
+        match (get_str(sm, "panelId"), get_str(sm, "path")) {
+          (Some(panel_id), Some(path)) =>
+            samples.push({
+              panel_id,
+              path,
+              values: get_arr(sm, "values").filter_map(fn(v) {
+                match v {
+                  Number(n, ..) => Some(n)
+                  _ => None
+                }
+              }),
+            })
+          _ => ()
+        }
+      _ => ()
+    }
+  }
+  let playing : Array[DialPathRow] = []
+  for pj in get_arr(root, "playing") {
+    match pj {
+      Object(pm) =>
+        match (get_str(pm, "panelId"), get_str(pm, "path")) {
+          (Some(panel_id), Some(path)) => playing.push({ panel_id, path, })
+          _ => ()
+        }
+      _ => ()
+    }
+  }
   Ok({
     revision: get_num(root, "revision").unwrap_or(0.0).to_int(),
     remote: get_bool(root, "remote").unwrap_or(false),
@@ -537,6 +680,9 @@ pub fn DialSnapshot::from_json(json : Json) -> Result[DialSnapshot, String] {
     controls,
     values,
     defaults,
+    samples,
+    playing,
+    time_scale: get_num(root, "timeScale").unwrap_or(1.0),
   })
 }
 
@@ -571,6 +717,27 @@ pub fn DialCommand::to_json(self : DialCommand) -> Json {
       obj("applyPreset", [("panelId", s(panel_id)), ("name", s(name))])
     DeletePreset(panel_id~, name~) =>
       obj("deletePreset", [("panelId", s(panel_id)), ("name", s(name))])
+    SetValues(panel_id~, values~, phase~) =>
+      obj("setMany", [
+        ("panelId", s(panel_id)),
+        (
+          "values",
+          Json::array(
+            values.map(fn(kv) {
+              Json::object(Map([("path", s(kv.0)), ("value", kv.1.to_json())]))
+            }),
+          ),
+        ),
+        ("phase", s(phase.wire_name())),
+      ])
+    SetPlaying(panel_id~, path~, playing~) =>
+      obj("play", [
+        ("panelId", s(panel_id)),
+        ("path", s(path)),
+        ("playing", Json::boolean(playing)),
+      ])
+    SetTimeScale(scale~) =>
+      obj("timeScale", [("panelId", s("")), ("scale", Json::number(scale))])
   }
 }
 
@@ -606,6 +773,39 @@ pub fn DialCommand::from_json(json : Json) -> Result[DialCommand, String] {
     ("savePreset", _, Some(name)) => Ok(SavePreset(panel_id~, name~))
     ("applyPreset", _, Some(name)) => Ok(ApplyPreset(panel_id~, name~))
     ("deletePreset", _, Some(name)) => Ok(DeletePreset(panel_id~, name~))
+    ("setMany", _, _) => {
+      let values : Array[(String, DialValue)] = []
+      for item in get_arr(m, "values") {
+        guard item is Object(im) else { return Err("malformed setMany entry") }
+        guard (get_str(im, "path"), im.get("value")) is (Some(p), Some(vj)) else {
+          return Err("malformed setMany entry")
+        }
+        match DialValue::from_json(vj) {
+          Ok(v) => values.push((p, v))
+          Err(e) => return Err(e)
+        }
+      }
+      Ok(
+        SetValues(
+          panel_id~,
+          values~,
+          phase=EditPhase::from_wire(get_str(m, "phase").unwrap_or("commit")),
+        ),
+      )
+    }
+    ("play", Some(path), _) =>
+      Ok(
+        SetPlaying(
+          panel_id~,
+          path~,
+          playing=get_bool(m, "playing").unwrap_or(true),
+        ),
+      )
+    ("timeScale", _, _) =>
+      match get_num(m, "scale") {
+        Some(scale) => Ok(SetTimeScale(scale~))
+        None => Err("dial timeScale command missing scale")
+      }
     (op, _, _) => Err("unsupported dial command '\{op}'")
   }
 }

@@ -21,15 +21,42 @@ pub let dials_changed_tag : String = "DialsChanged"
 pub struct DevtoolsDials {
   store : @dials.DialStore
   priv dirty : Ref[Bool]
+  /// Only high-rate changes (samples, drags, playback) are pending.
+  priv hot_only : Ref[Bool]
+  priv mut last_push_ms : Double
   priv mut release_watcher : (() -> Unit)?
   priv mut unsub : (() -> Unit)?
 }
 
 ///|
+/// Minimum spacing of pushes caused only by high-rate changes.
+let dials_hot_push_interval_ms : Double = 50.0
+
+///|
 pub fn DevtoolsDials::new(store : @dials.DialStore) -> DevtoolsDials {
   let dirty = Ref(false)
-  let unsub = store.subscribe(fn(_ev) { dirty.val = true })
-  { store, dirty, release_watcher: None, unsub: Some(unsub), }
+  let hot_only = Ref(false)
+  let unsub = store.subscribe(fn(ev) {
+    let hot = match (ev.kind, ev.phase) {
+      (Sampled, _) => true
+      (ValueChanged, Begin | Update) => true
+      _ => false
+    }
+    if !dirty.val {
+      hot_only.val = hot
+    } else if !hot {
+      hot_only.val = false
+    }
+    dirty.val = true
+  })
+  {
+    store,
+    dirty,
+    hot_only,
+    last_push_ms: -1.0e9,
+    release_watcher: None,
+    unsub: Some(unsub),
+  }
 }
 
 ///|
@@ -122,7 +149,27 @@ pub fn DevtoolsDials::take_changed(self : DevtoolsDials) -> String? {
     return None
   }
   self.dirty.val = false
+  self.hot_only.val = false
   Some(self.snapshot_json())
+}
+
+///|
+/// Like `take_changed`, but coalesces high-rate changes (monitor samples,
+/// drag updates, playback) to one push per 50 ms; structural changes and
+/// commits push immediately.
+pub fn DevtoolsDials::take_changed_at(
+  self : DevtoolsDials,
+  now_ms : Double,
+) -> String? {
+  if !self.dirty.val {
+    return None
+  }
+  if self.hot_only.val &&
+    now_ms - self.last_push_ms < dials_hot_push_interval_ms {
+    return None
+  }
+  self.last_push_ms = now_ms
+  self.take_changed()
 }
 
 ///|

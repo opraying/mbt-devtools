@@ -879,6 +879,7 @@ pub fn DevtoolsDials::install(Self, DevtoolsHub, (String, Bytes) -> Result[Bytes
 pub fn DevtoolsDials::new(@Dials.DialStore) -> Self
 pub fn DevtoolsDials::snapshot_json(Self) -> String
 pub fn DevtoolsDials::take_changed(Self) -> String?
+pub fn DevtoolsDials::take_changed_at(Self, Double) -> String?
 
 pub struct DevtoolsDialsClient {
   client_name : String

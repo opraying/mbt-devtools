@@ -79,6 +79,9 @@ pub(all) enum DialControlKind {
   Select(Array[DialOption])
   Action
   Folder(Array[DialControlMeta], default_open~ : Bool)
+  /// Read-only live readout fed by `DialStore::push_sample`; bounds are
+  /// fitted to recent samples when `None`. Holds no value.
+  Monitor(min~ : Double?, max~ : Double?)
 }
 
 ///|
@@ -91,6 +94,7 @@ pub fn DialControlKind::wire_kind(self : DialControlKind) -> String {
     Select(_) => "select"
     Action => "action"
     Folder(_, ..) => "folder"
+    Monitor(..) => "monitor"
   }
 }
 
@@ -107,6 +111,36 @@ pub(all) struct DialControlMeta {
   widget : String
   unit : String
   description : String
+  /// Widget options (`duration`, `loop`, `linked`, `decimals`, ...).
+  attrs : Array[(String, String)]
+}
+
+///|
+/// Widget option `key`, if set.
+pub fn DialControlMeta::attr(self : DialControlMeta, key : String) -> String? {
+  for kv in self.attrs {
+    if kv.0 == key {
+      return Some(kv.1)
+    }
+  }
+  None
+}
+
+///|
+pub fn DialControlMeta::attr_num(
+  self : DialControlMeta,
+  key : String,
+  fallback : Double,
+) -> Double {
+  match self.attr(key) {
+    Some(s) => @string.parse_double(s) catch { _ => fallback }
+    None => fallback
+  }
+}
+
+///|
+pub fn DialControlMeta::attr_bool(self : DialControlMeta, key : String) -> Bool {
+  self.attr(key) == Some("true")
 }
 
 ///|
@@ -122,7 +156,7 @@ pub fn DialControlMeta::key(self : DialControlMeta) -> String {
 /// Whether this control stores a value (everything except folders and actions).
 pub fn DialControlMeta::holds_value(self : DialControlMeta) -> Bool {
   match self.kind {
-    Folder(_, ..) | Action => false
+    Folder(_, ..) | Action | Monitor(..) => false
     _ => true
   }
 }
@@ -147,6 +181,10 @@ pub(all) struct DialPanel {
   can_undo : Bool
   can_redo : Bool
   presets : Array[String]
+  /// Recent samples of monitor controls, oldest first.
+  samples : Map[String, Array[Double]]
+  /// Paths of progress controls currently playing.
+  playing : Array[String]
 }
 
 ///|
@@ -250,12 +288,16 @@ pub fn normalize_dial_value(
     (Color(..), StrVal(s)) =>
       if is_hex_color(s) {
         Ok(StrVal(s.to_lower()))
+      } else if is_css_color(s) {
+        Ok(StrVal(s.trim().to_owned()))
+      } else if control.attr_bool("gradient") && is_css_gradient(s) {
+        Ok(StrVal(s.trim().to_owned()))
       } else {
-        Err("\{control.path}: expected a #rgb/#rrggbb/#rrggbbaa color")
+        Err("\{control.path}: expected a CSS color")
       }
     (Color(..), _) => Err("\{control.path}: expected a color string")
     (Select(options), StrVal(s)) =>
-      if options.iter().any(fn(o) { o.value == s }) {
+      if control.widget == "image" || options.iter().any(fn(o) { o.value == s }) {
         Ok(value)
       } else {
         Err("\{control.path}: '\{s}' is not one of the options")
@@ -274,10 +316,16 @@ pub fn normalize_dial_value(
           } else {
             Err("\{control.path}: invalid list JSON")
           }
+        "path" =>
+          if s.trim().to_owned() == "" || parse_svg_path(s) is Some(_) {
+            Ok(value)
+          } else {
+            Err("\{control.path}: invalid SVG path data")
+          }
         _ => Ok(value)
       }
     (Text(..), _) => Err("\{control.path}: expected a string")
-    (Action, _) | (Folder(_, ..), _) =>
+    (Action, _) | (Folder(_, ..), _) | (Monitor(..), _) =>
       Err("\{control.path}: control does not hold a value")
   }
 }

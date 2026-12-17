@@ -510,7 +510,12 @@ pub fn[Node] DevtoolsWsHost::poll(
   }
   match self.dials {
     Some(d) =>
-      match d.take_changed() {
+      match
+        (if now_ms > 0.0 {
+          d.take_changed_at(now_ms)
+        } else {
+          d.take_changed()
+        }) {
         Some(json) =>
           ignore(
             self.server.broadcast_notification(
