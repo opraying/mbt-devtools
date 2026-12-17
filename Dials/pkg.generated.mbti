@@ -219,7 +219,9 @@ pub(all) struct DialPanel {
 }
 pub fn DialPanel::is_modified(Self, String) -> Bool
 pub fn DialPanel::modified_count(Self, controls? : Array[DialControlMeta]) -> Int32
+pub fn DialPanel::to_mbt(Self, pkg? : String) -> String
 pub fn DialPanel::value(Self, String) -> DialValue?
+pub fn DialPanel::values_json(Self, only_modified? : Bool) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DialPanelRow {

@@ -13,25 +13,33 @@ fn plain_json(v : DialValue) -> Json {
 }
 
 ///|
-/// `{ path: value }` for a panel (only modified values when requested).
+/// `{ path: value }` of a panel view (only modified values when requested).
+pub fn DialPanel::values_json(
+  self : DialPanel,
+  only_modified~ : Bool = false,
+) -> Json {
+  let m : Map[String, Json] = Map([])
+  for c in flatten_controls(self.controls) {
+    match (c.default_value, self.value(c.path)) {
+      (Some(d), Some(v)) if !only_modified || v != d =>
+        m.set(c.path, plain_json(v))
+      _ => ()
+    }
+  }
+  Json::object(m)
+}
+
+///|
+/// `{ path: value }` for a registered panel (only modified values when requested).
 pub fn DialStore::export_json(
   self : DialStore,
   panel_id : String,
   only_modified~ : Bool = false,
 ) -> Json {
-  let m : Map[String, Json] = Map([])
   match self.panel(panel_id) {
-    Some(p) =>
-      for c in flatten_controls(p.controls) {
-        match (c.default_value, p.values.get(c.path)) {
-          (Some(d), Some(v)) if !only_modified || v != d =>
-            m.set(c.path, plain_json(v))
-          _ => ()
-        }
-      }
-    None => ()
+    Some(p) => p.values_json(only_modified~)
+    None => Json::object(Map([]))
   }
-  Json::object(m)
 }
 
 ///|
@@ -160,17 +168,24 @@ fn emit_controls(
 ///|
 /// MoonBit builder source that re-creates the panel with its *current* values
 /// as defaults (paste back into code after tuning).
+pub fn DialPanel::to_mbt(self : DialPanel, pkg~ : String = "dials") -> String {
+  let buf = StringBuilder()
+  buf.write_string(
+    "@\{pkg}.panel(\{mbt_string(self.id)}, \{mbt_string(self.name)}, [\n",
+  )
+  emit_controls(buf, self, self.controls, "", "  ", pkg)
+  buf.write_string("])\n")
+  buf.to_string()
+}
+
+///|
 pub fn DialStore::export_mbt(
   self : DialStore,
   panel_id : String,
   pkg~ : String = "dials",
 ) -> String {
-  guard self.panel(panel_id) is Some(p) else { return "" }
-  let buf = StringBuilder()
-  buf.write_string(
-    "@\{pkg}.panel(\{mbt_string(p.id)}, \{mbt_string(p.name)}, [\n",
-  )
-  emit_controls(buf, p, p.controls, "", "  ", pkg)
-  buf.write_string("])\n")
-  buf.to_string()
+  match self.panel(panel_id) {
+    Some(p) => p.to_mbt(pkg~)
+    None => ""
+  }
 }
